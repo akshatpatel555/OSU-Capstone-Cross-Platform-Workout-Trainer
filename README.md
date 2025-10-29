@@ -16,3 +16,10 @@ For help getting started with Flutter development, view the
 samples, guidance on mobile development, and a full API reference.
 # CS46x-Capstone-Project
 # CS46x-Capstone-Project
+
+## Contributor Setup Notes (Ammara Hashmi)
+
+- Verified Git and VS Code integration  
+- Successfully cloned the repository  
+- Confirmed Flutter files load and run  
+- Next step: test Flutter Hello World and begin UI layout
