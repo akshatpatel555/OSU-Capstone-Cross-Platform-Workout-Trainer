@@ -17,7 +17,7 @@ samples, guidance on mobile development, and a full API reference.
 
 
 
-### Basic Instructions
+### Environment Setup
 
 To run this code, first download the Flutter SDK. If using VSCode, install the Flutter plugin - this will also prompt you for an SDK download.
 When this is finished, Add SDK to PATH, then close and reopen the terminal window. To confirm that Flutter is installed correctly run the following terminal prompt:
