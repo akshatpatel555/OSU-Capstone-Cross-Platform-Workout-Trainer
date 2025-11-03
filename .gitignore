@@ -11,6 +11,8 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
+notes.md
+
 
 # IntelliJ related
 *.iml
