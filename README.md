@@ -54,9 +54,15 @@ flutter widget-preview start
 
 # CS46x-Capstone-Project
 
-## Contributor Setup Notes (Ammara Hashmi)
+## Contributor Setup Notes 
 
+### Ammara Hashmi
 - Verified Git and VS Code integration  
 - Successfully cloned the repository  
 - Confirmed Flutter files load and run  
 - Next step: test Flutter Hello World and begin UI layout
+
+### Jackson Kelley
+- Verified Git and VS Code integration  
+- Successfully cloned the repository  
+- Confirmed Flutter files load and run  
