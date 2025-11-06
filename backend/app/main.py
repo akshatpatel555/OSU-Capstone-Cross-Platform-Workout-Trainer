@@ -38,4 +38,8 @@ def create_workout(payload: WorkoutCreate):
 @app.post("/survey")
 def debug_receive(raw: dict = Body(...)):
     print(f"[WORKOUTS DEBUG] raw body: {raw}")
-    return {"received": raw}
+
+    days = int(raw["days_per_week"])
+    include_cardio = bool(raw["include_cardio"])
+
+    return {"Survey successfully received": True, "days": days, "include_cardio": include_cardio}
