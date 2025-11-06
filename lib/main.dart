@@ -1,4 +1,10 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'dart:async';
+import 'dart:io';
+
+const String kBaseUrl = 'http://127.0.0.1:8000';
 
 void main() => runApp(const MyApp());
 
@@ -10,7 +16,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Workout App Prototype',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
         useMaterial3: true,
       ),
       home: const MyHomePage(),
@@ -169,6 +175,8 @@ class _SurveyPageState extends State<SurveyPage> {
   int _daysPerWeek = 3;
   bool? _includeCardio;
   int _currentStep = 0;
+  bool _submitting = false;
+  String? _error;
 
   void _nextStep() {
     setState(() {
@@ -182,18 +190,67 @@ class _SurveyPageState extends State<SurveyPage> {
     });
   }
 
-  void _submitSurvey() {
-    // This happens when the submit button is pressed
-    // Sends data to backend, currently just prints to console
-    print('Days per week: $_daysPerWeek');
-    print('Include cardio: $_includeCardio');
-    setState(() {
-      _currentStep++;
-    });
+Future<void> _submitSurvey() async {
+  if (_includeCardio == null) return;
+
+  setState(() {
+    _submitting = true; 
+    _error = null;
+  });
+
+  final uri = Uri.parse('$kBaseUrl/survey');
+  final payload = {
+    'days_per_week': _daysPerWeek,
+    'include_cardio': _includeCardio,
+  };
+
+  try {
+    await Future.delayed(const Duration(seconds: 2));
+    final res = await http.post(
+      uri,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(payload),
+    );
+
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      // Success → advance to confirmation
+      setState(() {
+        _currentStep++;
+      });
+    } else {
+      debugPrint('Server error ${res.statusCode}: ${res.body}');
+      String msg = (res.statusCode >= 500)
+          ? 'Server error (${res.statusCode}). Please try again.'
+          : 'Request error (${res.statusCode}). Please check your answers and try again.';
+      try {
+        final body = jsonDecode(res.body);
+        final detail = body is Map ? body['detail'] : null;
+        if (detail is String && detail.isNotEmpty) {
+          msg = '$msg\n$detail';
+        }
+      } catch (_) {}
+
+      setState(() => _error = msg);
+    }
+  } on TimeoutException {
+    setState(() => _error = 'Network timeout. Please check your connection and try again.');
+  } on SocketException {
+    setState(() => _error = 'No connection to the server. Is it running? Try again.');
+  } catch (e) {
+    setState(() => _error = 'Unexpected error: $e');
+  } finally {
+    setState(() => _submitting = false); // turn spinner off
   }
+}
 
   @override
   Widget build(BuildContext context) {
+    if (_submitting) {
+      return const SizedBox.expand(
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     Widget content;
 
     if (_currentStep == 0) {
@@ -234,6 +291,23 @@ class _SurveyPageState extends State<SurveyPage> {
       content = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Returns error message to user if submission fails
+          if (_error != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.10),
+                border: Border.all(color: Colors.red),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                _error!,
+                style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
           const Text(
             'Do you want cardio included in your plan?',
             style: TextStyle(fontSize: 20),
@@ -276,8 +350,11 @@ class _SurveyPageState extends State<SurveyPage> {
               ),
               const SizedBox(width: 10),
               ElevatedButton(
-                onPressed: _includeCardio == null ? null : _submitSurvey,
-                child: const Text('Submit'),
+                onPressed: (_includeCardio == null || _submitting) ? null : _submitSurvey,
+                child: _submitting
+                    ? const SizedBox(
+                        height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Submit'),
               ),
             ],
           ),

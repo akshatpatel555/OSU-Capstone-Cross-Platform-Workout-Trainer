@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
 from .data import list_workouts, add_workout
+from fastapi import Body
 
 app = FastAPI(title="Personal Trainer Demo API", version="0.1.0")
 
@@ -33,3 +34,8 @@ def create_workout(payload: WorkoutCreate):
     if payload.intensity not in {"low", "medium", "high"}:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid intensity")
     return add_workout(payload.title, payload.minutes, payload.intensity)
+
+@app.post("/survey")
+def debug_receive(raw: dict = Body(...)):
+    print(f"[WORKOUTS DEBUG] raw body: {raw}")
+    return {"received": raw}
