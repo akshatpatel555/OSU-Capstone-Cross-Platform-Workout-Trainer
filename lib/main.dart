@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'dart:async';
 import 'dart:io';
 
-const String kBaseUrl = 'http://127.0.0.1:8000';
+const String kBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://127.0.0.1:8000');
 
 void main() => runApp(const MyApp());
 
@@ -191,55 +191,37 @@ class _SurveyPageState extends State<SurveyPage> {
   }
 
 Future<void> _submitSurvey() async {
-  if (_includeCardio == null) return;
-
   setState(() {
-    _submitting = true; 
-    _error = null;
+    _submitting = true;   // show full-screen spinner
+    _error = null;        // clear any old error
   });
 
-  final uri = Uri.parse('$kBaseUrl/survey');
-  final payload = {
-    'days_per_week': _daysPerWeek,
-    'include_cardio': _includeCardio,
-  };
-
   try {
-    await Future.delayed(const Duration(seconds: 2));
-    final res = await http.post(
-      uri,
+    // Fire the request
+    final resFuture = http.post(
+      Uri.parse('$kBaseUrl/survey'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(payload),
-    );
+      body: jsonEncode({
+        'days_per_week': _daysPerWeek,
+        'include_cardio': _includeCardio,
+      }),
+    ).timeout(const Duration(seconds: 10));
+
+    // Add a spinner
+    const minSpinner = Duration(milliseconds: 800);
+
+    final res = await resFuture;
+    await Future.delayed(minSpinner);
 
     if (res.statusCode >= 200 && res.statusCode < 300) {
-      // Success → advance to confirmation
-      setState(() {
-        _currentStep++;
-      });
+      setState(() => _currentStep++); // success screen
     } else {
-      debugPrint('Server error ${res.statusCode}: ${res.body}');
-      String msg = (res.statusCode >= 500)
-          ? 'Server error (${res.statusCode}). Please try again.'
-          : 'Request error (${res.statusCode}). Please check your answers and try again.';
-      try {
-        final body = jsonDecode(res.body);
-        final detail = body is Map ? body['detail'] : null;
-        if (detail is String && detail.isNotEmpty) {
-          msg = '$msg\n$detail';
-        }
-      } catch (_) {}
-
-      setState(() => _error = msg);
+      setState(() => _error = 'Request failed (${res.statusCode}). Please try again.');
     }
-  } on TimeoutException {
-    setState(() => _error = 'Network timeout. Please check your connection and try again.');
-  } on SocketException {
-    setState(() => _error = 'No connection to the server. Is it running? Try again.');
-  } catch (e) {
-    setState(() => _error = 'Unexpected error: $e');
+  } catch (_) {
+    setState(() => _error = 'Network error. Check that the API is running at $kBaseUrl.');
   } finally {
-    setState(() => _submitting = false); // turn spinner off
+    if (mounted) setState(() => _submitting = false); // hide spinner
   }
 }
 
