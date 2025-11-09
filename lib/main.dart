@@ -177,6 +177,7 @@ class _SurveyPageState extends State<SurveyPage> {
   int _currentStep = 0;
   bool _submitting = false;
   String? _error;
+  String? _confirmMsg;
 
   void _nextStep() {
     setState(() {
@@ -213,8 +214,20 @@ Future<void> _submitSurvey() async {
     final res = await resFuture;
     await Future.delayed(minSpinner);
 
+    // Successfully posted to API
     if (res.statusCode >= 200 && res.statusCode < 300) {
-      setState(() => _currentStep++); // success screen
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final ok = (data['ok'] == true) || (data['Survey successfully received'] == true);
+      final days = data['days'];
+      final cardio = data['include_cardio'];
+      final msg = ok
+          ? 'Survey received. Days: $days • Cardio: ${cardio == true ? 'Yes' : 'No'}.'
+          : res.body;
+
+      setState(() {
+        _confirmMsg = msg;
+        _currentStep++; // show confirmation screen
+      });
     } else {
       setState(() => _error = 'Request failed (${res.statusCode}). Please try again.');
     }
@@ -346,14 +359,22 @@ Future<void> _submitSurvey() async {
       // --- PAGE 3: Confirmation ---
       content = Column(
         mainAxisSize: MainAxisSize.min,
-        children: const [
-          Icon(Icons.check_circle, color: Colors.green, size: 60),
-          SizedBox(height: 20),
-          Text(
+        children: [
+          const Icon(Icons.check_circle, color: Colors.green, size: 60),
+          const SizedBox(height: 20),
+          const Text(
             'Thank you for completing the survey!',
             style: TextStyle(fontSize: 20),
             textAlign: TextAlign.center,
           ),
+          if (_confirmMsg != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _confirmMsg!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16),
+            ),
+          ],
         ],
       );
     }
