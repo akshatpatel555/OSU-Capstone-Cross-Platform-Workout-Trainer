@@ -1,8 +1,10 @@
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, status, Body
 from fastapi.middleware.cors import CORSMiddleware
 from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
 from .data import list_workouts, add_workout
-from fastapi import Body
+from backend.database import db
+from bson import ObjectId
+from fastapi import HTTPException, status
 
 app = FastAPI(title="Personal Trainer Demo API", version="0.1.0")
 
@@ -35,11 +37,78 @@ def create_workout(payload: WorkoutCreate):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid intensity")
     return add_workout(payload.title, payload.minutes, payload.intensity)
 
+# ---------------------------------------------
+# New route from Luke (Survey submission)
+# ---------------------------------------------
 @app.post("/survey")
-def debug_receive(raw: dict = Body(...)):
-    print(f"[WORKOUTS DEBUG] raw body: {raw}")
+def receive_survey(raw: dict = Body(...)):
+    """
+    Temporary route to receive survey data from Flutter.
+    """
+    print(f"[SURVEY DEBUG] raw body: {raw}")
 
-    days = int(raw["days_per_week"])
-    include_cardio = bool(raw["include_cardio"])
+    # Extract data from JSON
+    days_per_week = int(raw.get("days_per_week", 0))
+    include_cardio = bool(raw.get("include_cardio", False))
 
-    return {"Survey successfully received": True, "days": days, "include_cardio": include_cardio}
+    # For now, just return the received data
+    return {
+        "status": "success",
+        "message": "Survey received",
+        "data": {
+            "days_per_week": days_per_week,
+            "include_cardio": include_cardio
+        }
+    }
+
+# ----------------------------------------------------
+# New route for Jackson’s MongoDB integration
+# ----------------------------------------------------
+@app.post("/survey/store")
+async def store_survey(raw: dict = Body(...)):
+    """
+    Stores survey data directly into MongoDB (trainer_app.surveys).
+    """
+    print(f"[SURVEY STORE] raw body: {raw}")
+
+    try:
+        # Insert document into MongoDB
+        result = await db.surveys.insert_one(raw)
+
+        return {
+            "status": "success",
+            "message": "Survey saved to MongoDB",
+            "inserted_id": str(result.inserted_id)
+        }
+
+    except Exception as e:  
+        print(f"[SURVEY STORE ERROR] {type(e).__name__}: {e}")  # full error name + message
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error saving survey data to MongoDB: {e}"
+        )
+# ----------------------------------------------------
+# New route: Get all surveys from MongoDB
+# ----------------------------------------------------
+@app.get("/survey/all")
+async def get_all_surveys():
+    """
+    Retrieve all surveys from MongoDB, with ObjectIds converted to strings.
+    """
+    try:
+        cursor = db.surveys.find()
+        surveys = await cursor.to_list(length=100)
+
+        # Convert ObjectIds to strings
+        for s in surveys:
+            if "_id" in s:
+                s["_id"] = str(s["_id"])
+
+        return {"count": len(surveys), "surveys": surveys}
+
+    except Exception as e:
+        print(f"[SURVEY FETCH ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching surveys: {e}"
+        )
