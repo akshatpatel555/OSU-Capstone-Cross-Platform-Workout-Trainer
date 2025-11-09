@@ -5,6 +5,7 @@ from .data import list_workouts, add_workout
 from backend.database import db
 from bson import ObjectId
 from fastapi import HTTPException, status
+from fastapi.responses import JSONResponse
 
 app = FastAPI(title="Personal Trainer Demo API", version="0.1.0")
 
@@ -41,18 +42,17 @@ def create_workout(payload: WorkoutCreate):
 # New route from Luke (Survey submission)
 # ---------------------------------------------
 @app.post("/survey")
-def receive_survey(raw: dict = Body(...)):
+async def receive_survey(raw: dict = Body(...)):
     """
-    Temporary route to receive survey data from Flutter.
+    Receives survey data from Flutter and returns clean JSON.
     """
     print(f"[SURVEY DEBUG] raw body: {raw}")
 
-    # Extract data from JSON
     days_per_week = int(raw.get("days_per_week", 0))
     include_cardio = bool(raw.get("include_cardio", False))
 
-    # For now, just return the received data
-    return {
+    # Return plain dictionary, not stringified JSON
+    payload = {
         "status": "success",
         "message": "Survey received",
         "data": {
@@ -60,6 +60,8 @@ def receive_survey(raw: dict = Body(...)):
             "include_cardio": include_cardio
         }
     }
+
+    return JSONResponse(content=payload)
 
 # ----------------------------------------------------
 # New route for Jackson’s MongoDB integration
