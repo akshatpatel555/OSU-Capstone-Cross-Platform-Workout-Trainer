@@ -85,9 +85,9 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 }
 
-/********************************************************
- * WELCOME PAGE
- ********************************************************/
+/// ******************************************************
+/// WELCOME PAGE
+///******************************************************
 
 class WelcomePage extends StatelessWidget {
   const WelcomePage({super.key});
@@ -124,9 +124,9 @@ class WelcomePage extends StatelessWidget {
   }
 }
 
-/********************************************************
- * WORKOUT PAGE
- ********************************************************/
+/// ******************************************************
+/// WORKOUT PAGE
+///******************************************************
 
 class WorkoutPage extends StatelessWidget {
   const WorkoutPage({super.key});
@@ -160,9 +160,9 @@ class ColorCard extends StatelessWidget {
   }
 }
 
-/********************************************************
- * SURVEY PAGE
- ********************************************************/
+/// ******************************************************
+/// SURVEY PAGE
+///******************************************************
 
 class SurveyPage extends StatefulWidget {
   const SurveyPage({super.key});
