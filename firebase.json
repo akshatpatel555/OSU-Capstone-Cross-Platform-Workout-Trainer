@@ -1,0 +1,39 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "cross-platform-workout-app",
+          "appId": "1:1057684466800:android:d65da91176f42d04dd18b5",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "cross-platform-workout-app",
+          "configurations": {
+            "android": "1:1057684466800:android:d65da91176f42d04dd18b5",
+            "ios": "1:1057684466800:ios:36efb164b10818f7dd18b5",
+            "macos": "1:1057684466800:ios:36efb164b10818f7dd18b5",
+            "web": "1:1057684466800:web:0b635733d2cc2c05dd18b5",
+            "windows": "1:1057684466800:web:a95c597c2488162add18b5"
+          }
+        }
+      }
+    }
+  },
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

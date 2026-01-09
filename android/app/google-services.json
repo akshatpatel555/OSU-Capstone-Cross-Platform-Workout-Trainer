@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1057684466800",
+    "project_id": "cross-platform-workout-app",
+    "storage_bucket": "cross-platform-workout-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1057684466800:android:d65da91176f42d04dd18b5",
+        "android_client_info": {
+          "package_name": "com.example.trying_flutter"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1057684466800-9el5g5oq6vtv6ns08sqv4pr9ljsavsie.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6fCTlo5sAA27HHOg5vm4xhGqmbnZ7_zs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1057684466800-9el5g5oq6vtv6ns08sqv4pr9ljsavsie.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

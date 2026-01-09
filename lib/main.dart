@@ -3,10 +3,29 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'dart:async';
 import 'dart:io';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide EmailAuthProvider;
+import 'package:firebase_ui_auth/firebase_ui_auth.dart' as fbsignup;
+import 'package:firebase_ui_oauth_google/firebase_ui_oauth_google.dart' as fbgoogle;
+import 'firebase_options.dart';
+import 'login_screen.dart';
 
 const String kBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://127.0.0.1:8000');
 
-void main() => runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  fbsignup.FirebaseUIAuth.configureProviders([
+    fbsignup.EmailAuthProvider(), 
+    fbgoogle.GoogleProvider(clientId: '1057684466800-9el5g5oq6vtv6ns08sqv4pr9ljsavsie.apps.googleusercontent.com'),
+  ]);
+
+  runApp(const MyApp());
+}
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -19,7 +38,7 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
         useMaterial3: true,
       ),
-      home: const MyHomePage(),
+      home: const AuthWrapper(),
     );
   }
 }
@@ -69,6 +88,33 @@ class _MyHomePageState extends State<MyHomePage> {
                   onDestinationSelected: (value) {
                     setState(() => selectedIndex = value);
                   },
+
+                  // LOGOUT BUTTON AT BOTTOM OF RAIL
+                  trailing: Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 16.0),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Divider(),
+                            TextButton.icon(
+                              icon: const Icon(Icons.logout),
+                              label: const Text('Logout'),
+                              onPressed: () async {
+                                // Call the Firebase sign-out method
+                                await FirebaseAuth.instance.signOut();
+                                // AuthWrapper will automatically detect the change 
+                                // and navigate to the login screen.
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
                 ),
               ),
               Expanded(
@@ -94,29 +140,32 @@ class WelcomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Get the currently logged-in user's email
+    final userEmail = FirebaseAuth.instance.currentUser?.email ?? 'User';
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ColorCard(text: 'Welcome'),
+          // Display the logged-in user's email
+          Text(
+            'Welcome, $userEmail!',
+            style: Theme.of(context).textTheme.headlineMedium,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+          // Use a more descriptive text than just 'Welcome' now that the user is in
+          const ColorCard(text: 'Dashboard'), 
           const SizedBox(height: 12),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ElevatedButton(
-                onPressed: () {
-                  // TODO: handle login
-                },
-                child: const Text('Log In'),
-              ),
-              const SizedBox(width: 10),
-              ElevatedButton(
-                onPressed: () {
-                  // TODO: handle register
-                },
-                child: const Text('Register'),
-              ),
-            ],
+          
+          // Optional: Keep a dedicated Log Out Button here, or rely solely on the NavigationRail button.
+          // If you rely on the NavigationRail button (which is cleaner), you can remove this.
+          ElevatedButton(
+            onPressed: () {
+              // Signing out redirects to the AuthWrapper/SignInScreen
+              FirebaseAuth.instance.signOut();
+            },
+            child: const Text('Log Out'),
           ),
         ],
       ),
