@@ -2,7 +2,7 @@
 
 A Flutter project for the CS46x Capstone course.
 
-## 🚀 Getting Started
+##  Getting Started
 
 This project uses Flutter for the front-end and Firebase for authentication and potentially other backend services.
 
@@ -14,7 +14,7 @@ A few resources to get you started if this is your first Flutter project:
 
 ---
 
-### 💻 Environment Setup (Initial)
+###  Environment Setup (Initial)
 
 To run this code, ensure you have the following installed:
 
@@ -27,7 +27,7 @@ To confirm your setup, run the following terminal command:
 flutter doctor -v
 ```
 
-### 🔐 Firebase Setup (Crucial for Login)
+###  Firebase Setup (Crucial for Login)
 
 To test the application's login functionality and session persistence, you must use the Firebase Emulators.
 
@@ -47,7 +47,7 @@ firebase login
 
 ---
 
-## ▶️ Running and Debugging the Application
+##  Running and Debugging the Application
 
 ### 1. Install Dependencies
 
@@ -97,7 +97,7 @@ firebase deploy --only hosting
 
 ---
 
-## 👥 Contributor Setup Notes
+##  Contributor Setup Notes
 
 ### Ammara Hashmi
 - Verified Git and VS Code integration
