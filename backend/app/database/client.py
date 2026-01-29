@@ -2,7 +2,7 @@
 module for database connection.
 """
 from motor.motor_asyncio import AsyncIOMotorClient
-from app.core.config import settings
+from backend.app.core.config import settings
 
 _CLIENT = None
 
