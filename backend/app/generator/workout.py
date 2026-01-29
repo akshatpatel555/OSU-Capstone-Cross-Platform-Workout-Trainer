@@ -304,20 +304,6 @@ class UpperBodyWorkout(Workout):
         return ["upper_body"]
 
 
-class LowerBodyWorkout(Workout):
-    """Lower body workout for legs and glutes."""
-    
-    def __post_init__(self):
-        self.workout_type = WorkoutType.LOWER_BODY
-        super().__post_init__()
-    
-    def _get_target_muscle_groups(self) -> List[str]:
-        return ["quads", "hamstrings", "glutes", "calves"]
-    
-    def _get_target_tags(self) -> List[str]:
-        return ["lower_body", "legs"]
-
-
 class FullBodyWorkout(Workout):
     """Full body workout hitting all major muscle groups."""
     
@@ -370,7 +356,6 @@ WORKOUT_CLASS_MAP = {
     WorkoutType.PULL: PullWorkout,
     WorkoutType.LEGS: LegsWorkout,
     WorkoutType.UPPER_BODY: UpperBodyWorkout,
-    WorkoutType.LOWER_BODY: LowerBodyWorkout,
     WorkoutType.FULL_BODY: FullBodyWorkout,
     WorkoutType.CARDIO: CardioWorkout,
 }

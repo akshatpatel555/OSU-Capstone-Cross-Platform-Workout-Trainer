@@ -104,7 +104,6 @@ class Exercise:
     def _generate_prescription(self) -> None:
         """Generate sets, reps, and recommended weight based on user goals."""
         # This will be populated when we have user data
-        # For now, use defaults
         pass
     
     def _determine_tracking_type(self, movement_type: str) -> TrackingType:

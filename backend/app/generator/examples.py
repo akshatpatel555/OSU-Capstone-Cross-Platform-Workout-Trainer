@@ -5,13 +5,11 @@ This demonstrates how the system works even without a connected database,
 using mock user data passed directly to the generator.
 """
 
-from workout_generator import (
+from .generator import (
     generate_workout,
     WorkoutGenerator,
-    WorkoutType,
-    WORKOUT_PROGRAMS,
 )
-
+from .programs import WorkoutType, WORKOUT_PROGRAMS
 
 def demo_basic_generation():
     """Demonstrate basic workout generation."""
@@ -149,5 +147,3 @@ if __name__ == "__main__":
     demo_workout_structure()
     
     print("\n" + "=" * 60)
-    print("Demo complete! The skeleton is ready for database integration.")
-    print("=" * 60)
