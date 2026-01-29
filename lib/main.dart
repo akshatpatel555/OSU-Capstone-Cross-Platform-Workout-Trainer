@@ -9,6 +9,7 @@ import 'package:firebase_ui_auth/firebase_ui_auth.dart' as fbsignup;
 import 'package:firebase_ui_oauth_google/firebase_ui_oauth_google.dart' as fbgoogle;
 import 'firebase_options.dart';
 import 'login_screen.dart';
+import 'workout_overviewUI.dart';
 
 const String kBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://127.0.0.1:8000');
 
@@ -39,6 +40,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       home: const AuthWrapper(),
+      
     );
   }
 }
@@ -57,7 +59,7 @@ class _MyHomePageState extends State<MyHomePage> {
   Widget build(BuildContext context) {
     Widget page = switch (selectedIndex) {
       0 => const WelcomePage(),
-      1 => const WorkoutPage(),
+      1 => const StartWorkoutScreen(),
       2 => const SurveyPage(),
       _ => const SizedBox.shrink(),
     };
