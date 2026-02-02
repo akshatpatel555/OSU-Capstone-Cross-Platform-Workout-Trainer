@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart'; // Import Firestore
 import 'package:firebase_ui_auth/firebase_ui_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide EmailAuthProvider;
@@ -6,62 +5,51 @@ import 'package:firebase_ui_auth/firebase_ui_auth.dart' as fbsignup;
 import 'package:firebase_ui_oauth_google/firebase_ui_oauth_google.dart' as fbgoogle;
 import 'main.dart';
 
+
+/// This widget is responsible for displaying the correct UI (Login/Main App)
+/// based on the user's authentication state, including a loading state.
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
 
-  // This function sends data to Firestore, which triggers the MongoDB Sync
-  Future<void> _recordNewUser(User user) async {
-    try {
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'uid': user.uid,
-        'email': user.email,
-        'displayName': user.displayName ?? '',
-        'photoURL': user.photoURL ?? '',
-        'createdAt': FieldValue.serverTimestamp(), // Firestore timestamp
-        'lastLogin': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      print("User successfully synced to Firestore!");
-    } catch (e) {
-      print("Error syncing user: $e");
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    // 1. Listen to the authentication state stream.
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
+
+        // Check the connection state first to handle the session check
+        // 
         if (snapshot.connectionState == ConnectionState.waiting) {
+          // 1. WAITING: Show a loading indicator while Firebase checks for a cached token.
+          // This ensures the user stays logged in across app restarts.
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
           );
         }
 
+        // 2. HAS DATA: If the user is logged in (snapshot.hasData is true).
         if (snapshot.hasData) {
           return const MyHomePage();
         } 
-
+        
+        // 3. NO DATA: If the user is NOT logged in.
         return fbsignup.SignInScreen(
+          // Define the list of supported authentication providers
           providers: [
             fbsignup.EmailAuthProvider(),
             fbgoogle.GoogleProvider(clientId: '1057684466800-9el5g5oq6vtv6ns08sqv4pr9ljsavsie.apps.googleusercontent.com'),
           ],
           actions: [
-            // Triggered when a NEW account is registered
-            fbsignup.AuthStateChangeAction<fbsignup.UserCreated>((context, state) {
-              final user = state.credential.user;
-              if (user != null) {
-                _recordNewUser(user);
-              }
-            }),
-            // Triggered on every successful login
+            // Action to automatically dismiss the sign-in screen on successful sign-in
             fbsignup.AuthStateChangeAction<fbsignup.SignedIn>((context, state) {
-              if (state.user != null) {
-                // Optional: Update 'lastLogin' timestamp here
-                _recordNewUser(state.user!);
-              }
+              // This action is triggered on successful login/signup
+              // The StreamBuilder handles the navigation to MyHomePage.
             }),
           ],
+          // Optional: Customize the header, footer, or theme of the screen here.
           headerBuilder: (context, constraints, shrinkOffset) {
             return const Padding(
               padding: EdgeInsets.symmetric(vertical: 32.0),
