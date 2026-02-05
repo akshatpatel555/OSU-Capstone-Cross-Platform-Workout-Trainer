@@ -117,14 +117,41 @@ async def get_all_surveys():
             detail=f"Error fetching surveys: {e}"
         )
 
+# =============================================================================
+# Workout Generation Route
+# =============================================================================
+# This endpoint receives user data from the Flutter frontend and passes it to
+# the workout generator. The generator creates a personalized workout based on
+# the user's experience level, goals, available time, etc.
+#
+# Request body expects fields that match our MongoDB schema:
+# Response structure:
+# {
+#   "status": "success",
+#   "message": "Workout generated",
+#   "workout": {
+#     "workout": { ... workout details ... },
+#     "program_day": 1,
+#     "can_skip": true,
+#     "skip_preview": "lower_body"
+#   }
+# }
+# =============================================================================
 @app.post("/workout/generate")
 async def generate_user_workout(user_data: dict = Body(...)):
+    # Debug logging to see what the frontend is sending
     print(f"[WORKOUT GENERATE] user_data: {user_data}")
     
     try:
+        # Extract user_id from request, fall back to test_user if not provided
         user_id = user_data.get("user_id", "test_user")
+        
+        # Call the generator module - this is where the magic happens
+        # The generator determines workout type based on program_id and workout count,
+        # then creates exercises based on experience level and goals
         result = generate_workout(user_id=user_id, user_data=user_data)
         
+        # Return standardized success response
         return {
             "status": "success",
             "message": "Workout generated",
@@ -132,7 +159,10 @@ async def generate_user_workout(user_data: dict = Body(...)):
         }
         
     except Exception as e:
+        # Log the full error for debugging
         print(f"[WORKOUT GENERATE ERROR] {type(e).__name__}: {e}")
+        
+        # Return 500 error with details (in production you'd want to hide internal errors)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error generating workout: {e}"
