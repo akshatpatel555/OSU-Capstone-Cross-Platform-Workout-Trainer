@@ -4,6 +4,9 @@ import '../workout/workout_page.dart';
 import '../survey/survey_page.dart';
 import 'welcome_page.dart';
 
+// Global key to access HomeShell state from anywhere
+final homeShellKey = GlobalKey<_HomeShellState>();
+
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -14,11 +17,17 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int selectedIndex = 0;
 
+  void switchToWorkoutTab() {
+    setState(() {
+      selectedIndex = 1;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final page = switch (selectedIndex) {
       0 => const WelcomePage(),
-      1 => const StartWorkoutScreen(),
+      1 => StartWorkoutScreen(workoutData: WorkoutState.currentWorkout),
       2 => const SurveyPage(),
       _ => const SizedBox.shrink(),
     };

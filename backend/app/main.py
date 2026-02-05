@@ -3,9 +3,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
 from .data import list_workouts, add_workout
 from backend.database import db
+from .generator.generator import generate_workout
 from bson import ObjectId
 from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse
+
 
 app = FastAPI(title="Personal Trainer Demo API", version="0.1.0")
 
@@ -113,4 +115,25 @@ async def get_all_surveys():
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching surveys: {e}"
+        )
+
+@app.post("/workout/generate")
+async def generate_user_workout(user_data: dict = Body(...)):
+    print(f"[WORKOUT GENERATE] user_data: {user_data}")
+    
+    try:
+        user_id = user_data.get("user_id", "test_user")
+        result = generate_workout(user_id=user_id, user_data=user_data)
+        
+        return {
+            "status": "success",
+            "message": "Workout generated",
+            "workout": result
+        }
+        
+    except Exception as e:
+        print(f"[WORKOUT GENERATE ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error generating workout: {e}"
         )

@@ -18,7 +18,7 @@ class AuthWrapper extends StatelessWidget {
           );
         }
 
-        return snapshot.hasData ? const HomeShell() : const LoginScreen();
+        return snapshot.hasData ? HomeShell(key: homeShellKey) : const LoginScreen();
       },
     );
   }
