@@ -1,26 +1,11 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'package:provider/provider.dart';
 import 'package:personal_trainer_app/features/shared/services/workout_api.dart';
-
-// ============================================================================
-// WorkoutState - Simple static state container
-// ============================================================================
-// This holds the generated workout data so it persists when switching tabs.
-// Without this, the workout would disappear every time you navigate away.
-// It's a workaround until we implement proper state management (Provider/Riverpod).
-class WorkoutState {
-  static Map<String, dynamic>? currentWorkout;
-}
+import 'package:personal_trainer_app/features/shared/services/workout_provider.dart';
 
 class StartWorkoutScreen extends StatefulWidget {
-  // workoutData can be passed directly when navigating, but we also check
-  // WorkoutState.currentWorkout as a fallback for when the user switches tabs
-  final Map<String, dynamic>? workoutData;
-
-  const StartWorkoutScreen({
-    super.key,
-    this.workoutData,
-  });
+  const StartWorkoutScreen({super.key});
 
   @override
   State<StartWorkoutScreen> createState() => _StartWorkoutScreenState();
@@ -51,8 +36,8 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
   // Generate Workout
   // ============================================================================
   // Calls the backend API to generate a workout based on user data.
-  // On success, stores the result in WorkoutState so it persists across tabs.
-  // The setState triggers a rebuild which then shows the workout UI.
+  // On success, stores the result in WorkoutProvider so it persists across tabs.
+  // The Provider notifies listeners which triggers a rebuild to show the workout UI.
   Future<void> _generateWorkout() async {
     setState(() => _isLoading = true);
 
@@ -60,11 +45,11 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
     final result = await WorkoutApiService.generateWorkout(testUserData);
 
     if (result != null && result['status'] == 'success') {
-      setState(() {
-        // Store in static state so it survives tab switches
-        WorkoutState.currentWorkout = result['workout'];
-        _isLoading = false;
-      });
+      // Store in Provider so it survives tab switches and is accessible app-wide
+      if (mounted) {
+        context.read<WorkoutProvider>().setWorkout(result['workout']);
+      }
+      setState(() => _isLoading = false);
     } else {
       setState(() => _isLoading = false);
     }
@@ -72,9 +57,14 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Check for workout data from either direct navigation OR static state
-    // This is what allows the workout to persist when switching tabs
-    final data = widget.workoutData ?? WorkoutState.currentWorkout;
+    // ========================================================================
+    // Provider State Access
+    // ========================================================================
+    // Using context.watch() to listen for changes to the workout data.
+    // When WorkoutProvider.setWorkout() is called anywhere in the app,
+    // this widget will automatically rebuild with the new data.
+    final workoutProvider = context.watch<WorkoutProvider>();
+    final data = workoutProvider.currentWorkout;
 
     // ========================================================================
     // Empty State - No workout generated yet
@@ -155,7 +145,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
             ),
             const SizedBox(height: 16),
             
-            // Workout overview card - shows type, duration, muscle groups
+            // Workout overview card 
             Card(
               elevation: 4,
               shape: RoundedRectangleBorder(
@@ -166,7 +156,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Workout type formatted nicely (upper_body -> Upper Body)
+                    // Workout type
                     Text(
                       _formatWorkoutType(workoutType),
                       style: const TextStyle(
@@ -206,6 +196,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
             // ================================================================
             // Currently showing raw JSON for debugging/testing.
             // A teammate will build out the proper exercise card UI.
+            // They can access exercises via: context.watch<WorkoutProvider>().exercises
             Expanded(
               child: Card(
                 child: Padding(
@@ -219,14 +210,32 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
                       ),
                       const Divider(),
                       Expanded(
-                        child: SingleChildScrollView(
-                          child: SelectableText(
-                            const JsonEncoder.withIndent('  ').convert(exercises),
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 11,
-                            ),
-                          ),
+                        child: ListView.builder(
+                          itemCount: exercises.length,
+                          itemBuilder: (context, index) {
+                            final exercise = exercises[index] as Map<String, dynamic>;
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Exercise ${index + 1}',
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    // Display each key-value pair
+                                    ...exercise.entries.map((entry) => Text(
+                                      '${entry.key}: ${entry.value}',
+                                      style: const TextStyle(fontSize: 12),
+                                    )),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -234,7 +243,6 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
             
             // Action buttons - not implemented yet
             SizedBox(

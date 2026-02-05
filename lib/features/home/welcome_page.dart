@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:provider/provider.dart';
 import 'package:personal_trainer_app/features/shared/widgets/color_card.dart';
 import 'package:personal_trainer_app/features/shared/services/workout_api.dart';
-import '../workout/workout_page.dart';
-import '../home/home_shell.dart';  // Import for homeShellKey
+import 'package:personal_trainer_app/features/shared/services/workout_provider.dart';
+import '../home/home_shell.dart';
 
 class WelcomePage extends StatefulWidget {
   const WelcomePage({super.key});
@@ -41,7 +42,10 @@ class _WelcomePageState extends State<WelcomePage> {
     });
 
     if (result != null && result['status'] == 'success') {
-      WorkoutState.currentWorkout = result['workout'];
+      // Save to Provider instead of static class
+      if (mounted) {
+        context.read<WorkoutProvider>().setWorkout(result['workout']);
+      }
       
       // Switch to workout tab using global key
       homeShellKey.currentState?.switchToWorkoutTab();

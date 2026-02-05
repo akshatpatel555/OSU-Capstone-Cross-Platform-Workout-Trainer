@@ -27,7 +27,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final page = switch (selectedIndex) {
       0 => const WelcomePage(),
-      1 => StartWorkoutScreen(workoutData: WorkoutState.currentWorkout),
+      1 => const StartWorkoutScreen(),
       2 => const SurveyPage(),
       _ => const SizedBox.shrink(),
     };
