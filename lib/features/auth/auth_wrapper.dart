@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../home/home_shell.dart';
 import 'login_screen.dart';
+import '../home/home_shell.dart';
+import '../survey/survey_page.dart';
 
 class AuthWrapper extends StatelessWidget {
   const AuthWrapper({super.key});
@@ -11,14 +13,49 @@ class AuthWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+      builder: (context, authSnapshot) {
+        // 🔄 Waiting for auth state
+        if (authSnapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
         }
 
-        return snapshot.hasData ? HomeShell(key: homeShellKey) : const LoginScreen();
+        final user = authSnapshot.data;
+
+        // 🔐 Not logged in
+        if (user == null) {
+          return const LoginScreen();
+        }
+
+        // ✅ Logged in → check survey completion from Firestore
+        return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          future: FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .get(),
+          builder: (context, surveySnapshot) {
+            if (surveySnapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
+
+            // ❌ No user document yet → survey not completed
+            if (!surveySnapshot.hasData || !surveySnapshot.data!.exists) {
+              // When the survey is presented as part of first-run, have it auto-navigate to dashboard on completion
+              return SurveyPage(autoNavigateOnComplete: true);
+            }
+
+            final data = surveySnapshot.data!.data();
+            final surveyCompleted = data?['surveyCompleted'] == true;
+
+            // 🧭 Route based on completion
+            return surveyCompleted
+                ? const HomeShell()
+                : SurveyPage(autoNavigateOnComplete: true);
+          },
+        );
       },
     );
   }
