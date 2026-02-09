@@ -4,6 +4,9 @@ import '../workout/workout_page.dart';
 import '../survey/survey_page.dart';
 import 'welcome_page.dart';
 
+// Global key to access HomeShell state from anywhere
+final homeShellKey = GlobalKey<_HomeShellState>();
+
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -17,6 +20,12 @@ class _HomeShellState extends State<HomeShell> {
 
   // New flag: when true, show the SurveyPage regardless of NavigationRail destinations
   bool _showSurvey = false;
+
+  void switchToWorkoutTab() {
+    setState(() {
+      selectedIndex = 1;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

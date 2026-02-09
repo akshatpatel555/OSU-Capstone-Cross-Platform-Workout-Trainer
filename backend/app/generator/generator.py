@@ -94,16 +94,16 @@ class WorkoutGenerator:
         # Load from database or use provided data
         if user_data:
             self._user_data = UserData(
-                user_id=user_data.get("_user_id", self.user_id),
-                name=user_data.get("name", "User"),
-                experience_level=user_data.get("experience_level", "intermediate"),
-                goals=user_data.get("goals", "general fitness"),
-                workout_location=user_data.get("workout_location", "gym"),
-                duration=user_data.get("duration", 60),
-                cardio_preference=user_data.get("cardio_preference", "yes") == "yes",
-                days_per_week=user_data.get("days_per_week", 4),
-                program_id=user_data.get("program_id", 1),
-            )
+            user_id=user_data.get("user_id", self.user_id),
+            name=user_data.get("name", "User"),
+            experience_level=user_data.get("experience_level", "intermediate").lower(),
+            goals=user_data.get("goal", "general fitness"), 
+            workout_location=user_data.get("workout_location", "gym"),
+            duration=user_data.get("workout_duration_minutes", 60),  
+            cardio_preference=user_data.get("include_cardio", True),  
+            days_per_week=user_data.get("workout_days_per_week", 4),  
+            program_id=user_data.get("program_id", 1),
+        )
         else:
             self._load_user_data()
         
