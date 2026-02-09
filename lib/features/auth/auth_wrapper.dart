@@ -43,7 +43,8 @@ class AuthWrapper extends StatelessWidget {
 
             // ❌ No user document yet → survey not completed
             if (!surveySnapshot.hasData || !surveySnapshot.data!.exists) {
-              return const SurveyPage();
+              // When the survey is presented as part of first-run, have it auto-navigate to dashboard on completion
+              return SurveyPage(autoNavigateOnComplete: true);
             }
 
             final data = surveySnapshot.data!.data();
@@ -52,7 +53,7 @@ class AuthWrapper extends StatelessWidget {
             // 🧭 Route based on completion
             return surveyCompleted
                 ? const HomeShell()
-                : const SurveyPage();
+                : SurveyPage(autoNavigateOnComplete: true);
           },
         );
       },

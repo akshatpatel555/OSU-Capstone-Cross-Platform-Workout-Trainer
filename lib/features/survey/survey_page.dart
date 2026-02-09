@@ -8,7 +8,18 @@ import 'package:personal_trainer_app/features/shared/config/api_config.dart';
 import '../home/home_shell.dart'; // <-- existing import
 
 class SurveyPage extends StatefulWidget {
-  const SurveyPage({super.key});
+  // Allow caller to request a cleared survey; default = false (prefill from Firestore)
+  // autoNavigateOnComplete: when true, automatically replace the route with HomeShell after submit
+  // onFinished: optional callback used when SurveyPage is embedded (e.g. inside HomeShell)
+  const SurveyPage({
+    super.key,
+    this.clearExisting = false,
+    this.autoNavigateOnComplete = false,
+    this.onFinished,
+  });
+  final bool clearExisting;
+  final bool autoNavigateOnComplete;
+  final VoidCallback? onFinished;
 
   @override
   State<SurveyPage> createState() => _SurveyPageState();
@@ -79,7 +90,19 @@ class _SurveyPageState extends State<SurveyPage> {
           ? 'Survey received. Days: $_daysPerWeek • Cardio: ${_includeCardio == true ? 'Yes' : 'No'}'
           : 'Survey saved locally (API unreachable). Days: $_daysPerWeek • Cardio: ${_includeCardio == true ? 'Yes' : 'No'}';
 
-      // Update state to show confirmation. (Removed automatic navigation so user can press the button.)
+      // If caller requested auto navigation (initial flow), navigate to dashboard.
+      if (mounted && widget.autoNavigateOnComplete) {
+        if (widget.onFinished != null) {
+          widget.onFinished!();
+        } else {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => const HomeShell()),
+          );
+        }
+        return;
+      }
+
+      // Otherwise show confirmation and allow user to press "Go to Dashboard".
       if (mounted) {
         setState(() {
           _confirmMsg = confirmMsg;
@@ -93,6 +116,33 @@ class _SurveyPageState extends State<SurveyPage> {
       });
     } finally {
       if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // If caller requested a cleared form, do not prefill. Otherwise attempt to load previous answers.
+    if (!widget.clearExisting) {
+      _loadExistingAnswers();
+    }
+  }
+
+  Future<void> _loadExistingAnswers() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+      final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+      final data = doc.data();
+      if (data != null) {
+        setState(() {
+          _daysPerWeek = (data['daysPerWeek'] as int?) ?? _daysPerWeek;
+          // includeCardio may be absent; preserve null if no value saved
+          _includeCardio = data.containsKey('includeCardio') ? data['includeCardio'] as bool? : _includeCardio;
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load existing survey answers: $e');
     }
   }
 
@@ -213,9 +263,13 @@ class _SurveyPageState extends State<SurveyPage> {
             child: ElevatedButton(
               onPressed: () {
                 // Navigate to main dashboard and replace the current route
-                Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const HomeShell()),
-                );
+                if (widget.onFinished != null) {
+                  widget.onFinished!();
+                } else {
+                  Navigator.of(context).pushReplacement(
+                    MaterialPageRoute(builder: (_) => const HomeShell()),
+                  );
+                }
               },
               child: const Text('Go to Dashboard'),
             ),
