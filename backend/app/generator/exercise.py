@@ -75,31 +75,38 @@ class Exercise:
     
     def _load_exercise_data(self) -> None:
         """Load exercise details from the database."""
-        try:
-            exercises = db.get_exercises_by_criteria()
-            # TODO: Find specific exercise by ID when DB is ready
-            # For now, this will raise NotImplementedError
-        except NotImplementedError:
-            # Database not connected yet - use placeholder data
-            pass
+        exercise_data = db.get_exercise_by_id(self.exercise_id)
+        
+        if exercise_data:
+            self._exercise_data = exercise_data
+            # Populate fields from database if not already set
+            if not self.name:
+                self.name = exercise_data.name
+            if not self.instructions:
+                self.instructions = exercise_data.instructions
+            if not self.exercise_tier:
+                self.exercise_tier = exercise_data.exercise_tier
+            if not self.thumbnail_url:
+                self.thumbnail_url = exercise_data.thumbnail_url
+            
+            # Determine tracking type from movement type
+            self.tracking_type = self._determine_tracking_type(
+                exercise_data.movement_type
+            )
     
     def _load_user_history(self) -> None:
         """Load user's history with this exercise."""
-        try:
-            self._user_history = db.get_user_exercise_history(
-                self.user_id, 
-                self.exercise_id
-            )
-            if self._user_history:
-                self.previous_performance = {
-                    "weight": self._user_history.last_weight,
-                    "reps": self._user_history.last_reps,
-                    "duration": self._user_history.last_duration,
-                    "personal_best": self._user_history.personal_best_weight,
-                }
-        except NotImplementedError:
-            # Database not connected yet
-            pass
+        self._user_history = db.get_user_exercise_history(
+            self.user_id, 
+            self.exercise_id
+        )
+        if self._user_history:
+            self.previous_performance = {
+                "weight": self._user_history.last_weight,
+                "reps": self._user_history.last_reps,
+                "duration": self._user_history.last_duration,
+                "personal_best": self._user_history.personal_best_weight,
+            }
     
     def _generate_prescription(self) -> None:
         """Generate sets, reps, and recommended weight based on user goals."""

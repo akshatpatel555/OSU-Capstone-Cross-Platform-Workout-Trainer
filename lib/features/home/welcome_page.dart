@@ -26,7 +26,6 @@ class _WelcomePageState extends State<WelcomePage> {
     "workout_duration_minutes": 60,
     "include_cardio": true,
     "workout_days_per_week": 4,
-    "program_id": 1,
   };
 
   Future<void> _generateWorkout() async {
