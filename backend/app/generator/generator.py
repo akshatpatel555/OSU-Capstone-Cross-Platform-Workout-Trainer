@@ -74,7 +74,8 @@ class WorkoutGenerator:
     
     def generate_workout(
         self,
-        user_data: Optional[Dict[str, Any]] = None
+        user_data: Optional[Dict[str, Any]] = None,
+        workout_count_override: Optional[int] = None
     ) -> GeneratedWorkout:
         """
         Generate the next workout for the user.
@@ -108,6 +109,9 @@ class WorkoutGenerator:
         else:
             # Only user_id provided (or nothing) - fetch from database
             self._load_user_data()
+
+        if workout_count_override is not None:
+            self._workout_count = workout_count_override
         
         if not self._user_data:
             raise ValueError(f"Could not load data for user: {self.user_id}")

@@ -47,6 +47,29 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
     }
   }
 
+  Future<void> _skipWorkout() async {
+    setState(() => _isLoading = true);
+
+    // Get current program day from the workout data
+    final workoutProvider = context.read<WorkoutProvider>();
+    final currentData = workoutProvider.currentWorkout;
+    final currentDay = currentData?['program_day'] ?? 1;
+
+    // Call skip endpoint with current day
+    final result = await WorkoutApiService.skipWorkout(
+      testUserData['user_id'],
+      currentDay,
+    );
+
+    if (result != null && result['status'] == 'success') {
+      if (mounted) {
+        context.read<WorkoutProvider>().setWorkout(result['workout']);
+      }
+    }
+    
+    setState(() => _isLoading = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     // ========================================================================
@@ -236,7 +259,7 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
               ),
             ),
             
-            // Action buttons - not implemented yet
+            // Action buttons
             SizedBox(
               width: double.infinity,
               height: 56,
@@ -254,18 +277,47 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton(
-                onPressed: () {},
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+            // Row with Skip and View Exercises buttons
+            Row(
+              children: [
+                // Skip button
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: _isLoading ? null : _skipWorkout,
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text("Skip"),
+                    ),
                   ),
                 ),
-                child: const Text("View Exercises"),
-              ),
+                const SizedBox(width: 12),
+                // View Exercises button
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: () {},
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text("View Exercises"),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

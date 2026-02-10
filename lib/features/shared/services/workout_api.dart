@@ -48,4 +48,25 @@ class WorkoutApiService {
       return false;
     }
   }
+
+   static Future<Map<String, dynamic>?> skipWorkout(String userId, int currentDay) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$kBaseUrl/workout/skip'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'user_id': userId,
+          'current_day': currentDay,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      }
+      return null;
+    } catch (e) {
+      print('[API ERROR] Skip workout failed: $e');
+      return null;
+    }
+  }
 }

@@ -19,13 +19,6 @@ class _WelcomePageState extends State<WelcomePage> {
 
   final Map<String, dynamic> testUserData = {
     "user_id": "697a88311c0134d52db51bfa",
-    "name": "Test User 1",
-    "experience_level": "Beginner",
-    "goal": "build muscle",
-    "workout_location": "gym",
-    "workout_duration_minutes": 60,
-    "include_cardio": true,
-    "workout_days_per_week": 4,
   };
 
   Future<void> _generateWorkout() async {
