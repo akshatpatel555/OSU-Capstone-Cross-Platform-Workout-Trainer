@@ -44,7 +44,7 @@ class _HomeShellState extends State<HomeShell> {
           )
         : switch (selectedIndex) {
             0 => const WelcomePage(),
-            1 => const StartWorkoutScreen(),
+            1 => WorkoutPage(),
             _ => const SizedBox.shrink(),
           };
 
