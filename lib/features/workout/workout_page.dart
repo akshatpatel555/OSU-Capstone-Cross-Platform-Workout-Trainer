@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:personal_trainer_app/features/shared/services/workout_api.dart';
+import 'package:personal_trainer_app/features/shared/services/workout_provider.dart';
 
 class WorkoutPage extends StatefulWidget {
   const WorkoutPage({super.key});
@@ -9,39 +12,21 @@ class WorkoutPage extends StatefulWidget {
 
 class _WorkoutPageState extends State<WorkoutPage> {
   bool _isWorkoutActive = false;
+  bool _isLoading = false;
   late PageController _pageController;
   int _currentPageIndex = 0;
 
-  // Hardcoded workout data based on your Python generator
-  final List<Map<String, dynamic>> exercises = [
-    {
-      'name': 'Bench Press',
-      'tier': 'Pillar',
-      'sets': [
-        {'weight': '', 'reps': ''},
-        {'weight': '', 'reps': ''},
-        {'weight': '', 'reps': ''},
-      ]
-    },
-    {
-      'name': 'Incline DB Fly',
-      'tier': 'Accessory',
-      'sets': [
-        {'weight': '', 'reps': ''},
-        {'weight': '', 'reps': ''},
-        {'weight': '', 'reps': ''},
-      ]
-    },
-    {
-      'name': 'Tricep Pushdowns',
-      'tier': 'Isolation',
-      'sets': [
-        {'weight': '', 'reps': ''},
-        {'weight': '', 'reps': ''},
-        {'weight': '', 'reps': ''},
-      ]
-    },
-  ];
+  final Map<String, dynamic> testUserData = {
+    "user_id": "697a88311c0134d52db51bfa",
+    "name": "Test User 1",
+    "experience_level": "Beginner",
+    "goal": "build muscle",
+    "workout_location": "gym",
+    "workout_duration_minutes": 60,
+    "include_cardio": true,
+    "workout_days_per_week": 4,
+    "program_id": 1,
+  };
 
   @override
   void initState() {
@@ -55,12 +40,23 @@ class _WorkoutPageState extends State<WorkoutPage> {
     super.dispose();
   }
 
+  Future<void> _generateWorkout() async {
+    setState(() => _isLoading = true);
+    final result = await WorkoutApiService.generateWorkout(testUserData);
+
+    if (result != null && result['status'] == 'success') {
+      if (mounted) {
+        context.read<WorkoutProvider>().setWorkout(result['workout']);
+      }
+    }
+    setState(() => _isLoading = false);
+  }
+
   void _startWorkout() {
     setState(() {
       _isWorkoutActive = true;
       _currentPageIndex = 0;
     });
-    // Ensure the controller starts at page 0 if it was moved previously
     if (_pageController.hasClients) {
       _pageController.jumpToPage(0);
     }
@@ -71,68 +67,85 @@ class _WorkoutPageState extends State<WorkoutPage> {
       _isWorkoutActive = false;
       _currentPageIndex = 0;
     });
-    // We jump back to 0 so the next time it opens, it's at the start
-    if (_pageController.hasClients) {
-      _pageController.jumpToPage(0);
-    }
-  }
-
-  void _addSet(int exerciseIndex) {
-    setState(() {
-      exercises[exerciseIndex]['sets'].add({'weight': '', 'reps': ''});
-    });
-  }
-
-  void _removeSet(int exerciseIndex) {
-    setState(() {
-      if (exercises[exerciseIndex]['sets'].length > 1) {
-        exercises[exerciseIndex]['sets'].removeLast();
-      }
-    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final workoutProvider = context.watch<WorkoutProvider>();
+    final data = workoutProvider.currentWorkout;
+
+    if (data == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text("Workout Starter")),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.fitness_center, size: 64, color: Colors.grey),
+              const SizedBox(height: 16),
+              const Text('No workout generated yet', style: TextStyle(fontSize: 18)),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _isLoading ? null : _generateWorkout,
+                child: _isLoading 
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) 
+                  : const Text('Generate Workout'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final workout = data['workout'] ?? {};
+    final exercises = workout['exercises'] as List<dynamic>? ?? [];
+
     return Scaffold(
       appBar: AppBar(
         title: Text(_isWorkoutActive 
             ? "Exercise ${_currentPageIndex + 1} of ${exercises.length}" 
-            : "Workout Starter"),
+            : "Workout Ready"),
         backgroundColor: const Color.fromARGB(255, 52, 151, 61),
         foregroundColor: Colors.white,
       ),
-      body: _isWorkoutActive ? _buildPagedTrackingView() : _buildStartView(),
+      body: _isWorkoutActive 
+          ? _buildPagedTrackingView(exercises) 
+          : _buildStartView(workout),
     );
   }
 
-  Widget _buildStartView() {
+  Widget _buildStartView(Map<String, dynamic> workout) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const Icon(Icons.fitness_center, size: 100, color: Colors.blueAccent),
           const SizedBox(height: 20),
-          const Text("Push Day", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-          const Text("3 Exercises | ~45 min", style: TextStyle(color: Colors.grey)),
+          Text(
+            workout['workout_type']?.toString().toUpperCase() ?? "WORKOUT", 
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)
+          ),
+          Text("${workout['duration']} min | ${workout['exercises']?.length} Exercises", 
+            style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 40),
           ElevatedButton(
             onPressed: _startWorkout,
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
-              textStyle: const TextStyle(fontSize: 18),
             ),
             child: const Text("START WORKOUT"),
           ),
+          TextButton(onPressed: _generateWorkout, child: const Text("Regenerate")),
         ],
       ),
     );
   }
 
-  Widget _buildPagedTrackingView() {
+  Widget _buildPagedTrackingView(List<dynamic> exercises) {
     return Column(
       children: [
         LinearProgressIndicator(
-          value: (_currentPageIndex + 1) / exercises.length,
+          value: (exercises.isEmpty) ? 0 : (_currentPageIndex + 1) / exercises.length,
           backgroundColor: Colors.grey[300],
           color: Colors.blueAccent,
           minHeight: 8,
@@ -140,48 +153,33 @@ class _WorkoutPageState extends State<WorkoutPage> {
         Expanded(
           child: PageView.builder(
             controller: _pageController,
-            physics: const NeverScrollableScrollPhysics(), // Disable swiping to force button use
+            physics: const NeverScrollableScrollPhysics(),
             onPageChanged: (index) => setState(() => _currentPageIndex = index),
             itemCount: exercises.length,
-            itemBuilder: (context, index) => _buildExercisePage(index),
+            itemBuilder: (context, index) => _buildExercisePage(exercises, index),
           ),
         ),
-        _buildNavigationButtons(),
+        _buildNavigationButtons(exercises),
       ],
     );
   }
 
-  Widget _buildExercisePage(int index) {
+  Widget _buildExercisePage(List<dynamic> exercises, int index) {
     final exercise = exercises[index];
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(exercise['tier'].toUpperCase(), 
+          Text(exercise['category']?.toString().toUpperCase() ?? "EXERCISE", 
                style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
-          Text(exercise['name'], style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+          Text(exercise['name'] ?? "Unknown", style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
           const SizedBox(height: 30),
           _buildSetHeader(),
           Expanded(
             child: ListView(
               children: [
-                ...List.generate(exercise['sets'].length, (setIndex) => _buildSetRow(setIndex + 1)),
-                const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      onPressed: () => _removeSet(index), 
-                      icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent)
-                    ),
-                    const Text("Adjust Sets", style: TextStyle(fontWeight: FontWeight.w500)),
-                    IconButton(
-                      onPressed: () => _addSet(index), 
-                      icon: const Icon(Icons.add_circle_outline, color: Colors.green)
-                    ),
-                  ],
-                ),
+                ...List.generate(3, (setIndex) => _buildSetRow(setIndex + 1)),
               ],
             ),
           ),
@@ -190,15 +188,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
     );
   }
 
-  Widget _buildNavigationButtons() {
+  Widget _buildNavigationButtons(List<dynamic> exercises) {
     bool isLastPage = _currentPageIndex == exercises.length - 1;
-
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
-      ),
       child: Row(
         children: [
           if (_currentPageIndex > 0)
@@ -213,16 +206,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
             )
           else
             const Spacer(),
-          
           const SizedBox(width: 20),
-          
           Expanded(
             flex: 2,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: isLastPage ? Colors.green : Colors.blueAccent,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 15),
               ),
               onPressed: () {
                 if (isLastPage) {
