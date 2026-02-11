@@ -16,6 +16,10 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int selectedIndex = 0;
+  bool _clearSurveyOnOpen = false;
+
+  // New flag: when true, show the SurveyPage regardless of NavigationRail destinations
+  bool _showSurvey = false;
 
   void switchToWorkoutTab() {
     setState(() {
@@ -25,12 +29,24 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final page = switch (selectedIndex) {
-      0 => const WelcomePage(),
-      1 => const StartWorkoutScreen(),
-      2 => const SurveyPage(),
-      _ => const SizedBox.shrink(),
-    };
+    // Show SurveyPage when explicitly requested by Retake; otherwise show the selected page.
+    final page = _showSurvey
+        ? SurveyPage(
+            clearExisting: _clearSurveyOnOpen,
+            onFinished: () {
+              setState(() {
+                // return to dashboard (welcome) and reset flags
+                _showSurvey = false;
+                selectedIndex = 0;
+                _clearSurveyOnOpen = false;
+              });
+            },
+          )
+        : switch (selectedIndex) {
+            0 => const WelcomePage(),
+            1 => WorkoutPage(),
+            _ => const SizedBox.shrink(),
+          };
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -49,14 +65,14 @@ class _HomeShellState extends State<HomeShell> {
                       icon: Icon(Icons.fitness_center),
                       label: Text('Workout'),
                     ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.assignment),
-                      label: Text('Survey'),
-                    ),
+                    // Survey is intentionally not a regular destination — only opened via Retake button.
                   ],
                   selectedIndex: selectedIndex,
-                  onDestinationSelected: (value) =>
-                      setState(() => selectedIndex = value),
+                  onDestinationSelected: (value) => setState(() {
+                    // When user navigates using the rail, hide any Survey overlay/page
+                    _showSurvey = false;
+                    selectedIndex = value;
+                  }),
                   trailing: Expanded(
                     child: Align(
                       alignment: Alignment.bottomCenter,
@@ -66,6 +82,17 @@ class _HomeShellState extends State<HomeShell> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             const Divider(),
+                            // Retake Survey button — opens the Survey page and clears it for a fresh retake.
+                            TextButton.icon(
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Retake Survey'),
+                              onPressed: () {
+                                setState(() {
+                                  _clearSurveyOnOpen = true;
+                                  _showSurvey = true; // show survey without changing rail indices
+                                });
+                              },
+                            ),
                             TextButton.icon(
                               icon: const Icon(Icons.logout),
                               label: const Text('Logout'),
