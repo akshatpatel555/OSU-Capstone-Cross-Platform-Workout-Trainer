@@ -61,6 +61,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
     });
   }
 
+  List<String> _exerciseNames(Map<String, dynamic> workout) {
+    final exercises = workout['exercises'] as List<dynamic>? ?? [];
+    return exercises
+        .map((e) => (e as Map<String, dynamic>)['name']?.toString() ?? 'Unknown')
+        .toList();
+  }
+
   Future<void> _skipWorkout() async {
     setState(() => _isLoading = true);
 
@@ -130,31 +137,87 @@ class _WorkoutPageState extends State<WorkoutPage> {
   }
 
   Widget _buildStartView(Map<String, dynamic> workout) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.fitness_center, size: 100, color: Colors.blueAccent),
-          const SizedBox(height: 20),
-          Text(
-            workout['workout_type']?.toString().toUpperCase() ?? "WORKOUT", 
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)
-          ),
-          Text("${workout['duration']} min | ${workout['exercises']?.length} Exercises", 
-            style: const TextStyle(color: Colors.grey)),
-          const SizedBox(height: 40),
-          ElevatedButton(
-            onPressed: _startWorkout,
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+  final exercises = workout['exercises'] as List<dynamic>? ?? [];
+
+  return Center(
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(Icons.fitness_center, size: 100, color: Colors.blueAccent),
+        const SizedBox(height: 20),
+        Text(
+          workout['workout_type']?.toString().toUpperCase() ?? "WORKOUT",
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+        Text(
+          "${workout['duration']} min | ${exercises.length} Exercises",
+          style: const TextStyle(color: Colors.grey),
+        ),
+
+        const SizedBox(height: 16),
+
+
+        SizedBox(
+          width: 420, 
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Exercises (${exercises.length})',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const Divider(),
+                  SizedBox(
+                    height: 200, // prevents overflow in Center/Column
+                    child: ListView.builder(
+                      itemCount: exercises.length,
+                      itemBuilder: (context, index) {
+                        final exercise = exercises[index] as Map<String, dynamic>;
+                        final name = exercise['name']?.toString() ?? 'Unknown';
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text("${index + 1}. $name"),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: const Text("START WORKOUT"),
           ),
-          TextButton(onPressed: _generateWorkout, child: const Text("Regenerate")),
-        ],
-      ),
-    );
-  }
+        ),
+
+        const SizedBox(height: 24),
+
+        ElevatedButton(
+          onPressed: _startWorkout,
+          style: ElevatedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+          ),
+          child: const Text("START WORKOUT"),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            OutlinedButton(
+              onPressed: _isLoading ? null : _skipWorkout,
+              child: _isLoading
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text("Skip Workout"),
+            ),
+            const SizedBox(width: 12),
+            TextButton(onPressed: _generateWorkout, child: const Text("Regenerate")),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
 
   Widget _buildPagedTrackingView(List<dynamic> exercises) {
     return Column(
@@ -249,25 +312,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
           ],
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: OutlinedButton(
-            onPressed: _isLoading ? null : _skipWorkout,
-            style: OutlinedButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: _isLoading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text("Skip"),
-          ),
-        ),
       ],
     ),
   );

@@ -52,7 +52,7 @@ class AuthWrapper extends StatelessWidget {
 
             // 🧭 Route based on completion
             return surveyCompleted
-                ? const HomeShell()
+                ? HomeShell(key: homeShellKey)
                 : SurveyPage(autoNavigateOnComplete: true);
           },
         );

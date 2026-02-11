@@ -59,6 +59,14 @@ class _WelcomePageState extends State<WelcomePage> {
     }
   }
 
+    Map<String, dynamic> _buildUserData() {
+      final String userId = testUserData["user_id"];
+      return {
+        "user_id": userId,
+      };
+    }
+
+
   Future<void> _generateWorkout() async {
     setState(() {
       _isLoading = true;
@@ -73,13 +81,13 @@ class _WelcomePageState extends State<WelcomePage> {
     });
 
     if (result != null && result['status'] == 'success') {
-      // Save to Provider
-      if (mounted) {
-        context.read<WorkoutProvider>().setWorkout(result['workout']);
-      }
+      if (!mounted) return;
 
-      // Switch to workout tab
-      homeShellKey.currentState?.switchToWorkoutTab();
+      context.read<WorkoutProvider>().setWorkout(result['workout']);
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        homeShellKey.currentState?.switchToWorkoutTab();
+      });
     } else {
       setState(() {
         _errorMessage = 'Failed to generate workout. Is the backend running?';
@@ -124,7 +132,6 @@ class _WelcomePageState extends State<WelcomePage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // --- Welcome message ---
           Text(
             'Welcome, $userEmail!',
             style: Theme.of(context).textTheme.headlineMedium,
@@ -146,10 +153,32 @@ class _WelcomePageState extends State<WelcomePage> {
             ],
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
+          if (_errorMessage != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                _errorMessage!,
+                style: const TextStyle(color: Colors.red),
+              ),
+            ),
+
+          ElevatedButton(
+            onPressed: _isLoading ? null : _generateWorkout,
+            child: _isLoading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Generate Workout'),
+          ),
+
+          const SizedBox(height: 20),
         ],
       ),
     );
+
   }
 }
