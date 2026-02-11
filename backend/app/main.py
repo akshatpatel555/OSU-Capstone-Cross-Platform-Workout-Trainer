@@ -167,3 +167,46 @@ async def generate_user_workout(user_data: dict = Body(...)):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error generating workout: {e}"
         )
+    
+# =============================================================================
+# Skip Workout Route
+# =============================================================================
+# Advances to the next workout in the program rotation.
+# Called when user wants to skip the current workout and see what's next.
+# =============================================================================
+@app.post("/workout/skip")
+async def skip_user_workout(data: dict = Body(...)):
+    print(f"[WORKOUT SKIP] data: {data}")
+    
+    try:
+        user_id = data.get("user_id")
+        current_day = data.get("current_day", 1)
+        
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="user_id is required"
+            )
+        
+        from .generator.generator import WorkoutGenerator
+        
+        generator = WorkoutGenerator(user_id)
+        result = generator.generate_workout(workout_count_override=current_day)
+        
+        return {
+            "status": "success", 
+            "message": "Skipped to next workout",
+            "workout": {
+                "workout": result.workout.to_dict(),
+                "program_day": current_day + 1,
+                "can_skip": result.can_skip,
+                "skip_preview": result.next_workout_type.value if result.next_workout_type else None,
+            }
+        }
+        
+    except Exception as e:
+        print(f"[WORKOUT SKIP ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error skipping workout: {e}"
+        )

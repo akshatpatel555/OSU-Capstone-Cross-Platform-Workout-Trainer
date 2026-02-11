@@ -18,14 +18,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   final Map<String, dynamic> testUserData = {
     "user_id": "697a88311c0134d52db51bfa",
-    "name": "Test User 1",
-    "experience_level": "Beginner",
-    "goal": "build muscle",
-    "workout_location": "gym",
-    "workout_duration_minutes": 60,
-    "include_cardio": true,
-    "workout_days_per_week": 4,
-    "program_id": 1,
   };
 
   @override
@@ -67,6 +59,29 @@ class _WorkoutPageState extends State<WorkoutPage> {
       _isWorkoutActive = false;
       _currentPageIndex = 0;
     });
+  }
+
+  Future<void> _skipWorkout() async {
+    setState(() => _isLoading = true);
+
+    // Get current program day from the workout data
+    final workoutProvider = context.read<WorkoutProvider>();
+    final currentData = workoutProvider.currentWorkout;
+    final currentDay = currentData?['program_day'] ?? 1;
+
+    // Call skip endpoint with current day
+    final result = await WorkoutApiService.skipWorkout(
+      testUserData['user_id'],
+      currentDay,
+    );
+
+    if (result != null && result['status'] == 'success') {
+      if (mounted) {
+        context.read<WorkoutProvider>().setWorkout(result['workout']);
+      }
+    }
+    
+    setState(() => _isLoading = false);
   }
 
   @override
@@ -189,48 +204,75 @@ class _WorkoutPageState extends State<WorkoutPage> {
   }
 
   Widget _buildNavigationButtons(List<dynamic> exercises) {
-    bool isLastPage = _currentPageIndex == exercises.length - 1;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      child: Row(
-        children: [
-          if (_currentPageIndex > 0)
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => _pageController.previousPage(
-                  duration: const Duration(milliseconds: 300), 
-                  curve: Curves.easeInOut
+  final bool isLastPage = _currentPageIndex == exercises.length - 1;
+
+  return Container(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            if (_currentPageIndex > 0)
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _pageController.previousPage(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                  ),
+                  child: const Text("BACK"),
                 ),
-                child: const Text("BACK"),
+              )
+            else
+              const Spacer(),
+            const SizedBox(width: 20),
+            Expanded(
+              flex: 2,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isLastPage ? Colors.green : Colors.blueAccent,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () {
+                  if (isLastPage) {
+                    _finishWorkout();
+                  } else {
+                    _pageController.nextPage(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                    );
+                  }
+                },
+                child: Text(isLastPage ? "FINISH WORKOUT" : "NEXT EXERCISE"),
               ),
-            )
-          else
-            const Spacer(),
-          const SizedBox(width: 20),
-          Expanded(
-            flex: 2,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isLastPage ? Colors.green : Colors.blueAccent,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () {
-                if (isLastPage) {
-                  _finishWorkout();
-                } else {
-                  _pageController.nextPage(
-                    duration: const Duration(milliseconds: 300), 
-                    curve: Curves.easeInOut
-                  );
-                }
-              },
-              child: Text(isLastPage ? "FINISH WORKOUT" : "NEXT EXERCISE"),
             ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            onPressed: _isLoading ? null : _skipWorkout,
+            style: OutlinedButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: _isLoading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text("Skip"),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
+}
+
 
   Widget _buildSetHeader() {
     return const Padding(

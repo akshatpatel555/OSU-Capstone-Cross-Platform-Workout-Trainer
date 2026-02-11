@@ -18,6 +18,9 @@ class _WelcomePageState extends State<WelcomePage> {
   bool _isLoading = false;
   String? _errorMessage;
 
+  final Map<String, dynamic> testUserData = {
+    "user_id": "697a88311c0134d52db51bfa",
+  };
   // User survey data loaded from Firestore
   Map<String, dynamic>? _surveyData;
   bool _loadingSurveyData = true;
@@ -54,21 +57,6 @@ class _WelcomePageState extends State<WelcomePage> {
       debugPrint('Failed to load survey data: $e');
       setState(() => _loadingSurveyData = false);
     }
-  }
-
-  /// Build workout data using survey answers from Firestore
-  Map<String, dynamic> _buildUserData() {
-    return {
-      "user_id": FirebaseAuth.instance.currentUser?.uid ?? "unknown",
-      "name": FirebaseAuth.instance.currentUser?.email?.split('@').first ?? "User",
-      "experience_level": _surveyData?['experienceLevel'] ?? "Beginner",
-      "goal": _surveyData?['fitnessGoal'] ?? "General Fitness",
-      "workout_location": "gym",
-      "workout_duration_minutes": 60,
-      "include_cardio": _surveyData?['includeCardio'] ?? false,
-      "workout_days_per_week": _surveyData?['daysPerWeek'] ?? 3,
-      "program_id": 1,
-    };
   }
 
   Future<void> _generateWorkout() async {
