@@ -1,3 +1,5 @@
+# backend/app/database/schemas/user_surveys/user_survey_model.py
+
 """
 User survey models for the `user_surveys` collection.
 
