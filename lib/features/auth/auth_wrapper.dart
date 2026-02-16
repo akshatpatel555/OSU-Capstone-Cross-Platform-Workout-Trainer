@@ -43,7 +43,7 @@ class AuthWrapper extends StatelessWidget {
     // Store in Provider for this session
     context.read<CurrentUserProvider>().setMongoUserId(mongoId);
 
-    // Persist in Firestore (handy for debugging + rehydration later)
+    // Persist in Firestore
     await FirebaseFirestore.instance.collection('users').doc(user.uid).set(
       {'mongoUserId': mongoId},
       SetOptions(merge: true),

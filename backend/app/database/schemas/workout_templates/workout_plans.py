@@ -1,3 +1,5 @@
+# backend/app/database/schemas/workout_templates/workout_plans.py
+
 """
 Module for managing workout templates.
 """

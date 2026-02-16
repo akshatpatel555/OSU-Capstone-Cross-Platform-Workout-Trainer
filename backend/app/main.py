@@ -3,7 +3,6 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, status, Body
 from fastapi.middleware.cors import CORSMiddleware
 from bson import ObjectId
-from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
 from backend.database import db
@@ -134,202 +133,150 @@ def create_workout(payload: WorkoutCreate):
 # ---------------------------------------------
 # New route from Luke (Survey submission)
 # ---------------------------------------------
-@app.post("/survey")
-async def receive_survey(raw: dict = Body(...)):
-    """
-    Receives survey data from Flutter and returns clean JSON.
-    """
-    print(f"[SURVEY DEBUG] raw body: {raw}")
+# @app.post("/survey")
+# async def receive_survey(raw: dict = Body(...)):
+#     """
+#     Receives survey data from Flutter and returns clean JSON.
+#     """
+#     print(f"[SURVEY DEBUG] raw body: {raw}")
 
-    days_per_week = int(raw.get("days_per_week", 0))
-    include_cardio = bool(raw.get("include_cardio", False))
+#     days_per_week = int(raw.get("days_per_week", 0))
+#     include_cardio = bool(raw.get("include_cardio", False))
 
-    # Return plain dictionary, not stringified JSON
-    payload = {
-        "status": "success",
-        "message": "Survey received",
-        "data": {
-            "days_per_week": days_per_week,
-            "include_cardio": include_cardio
-        }
-    }
+#     # Return plain dictionary, not stringified JSON
+#     payload = {
+#         "status": "success",
+#         "message": "Survey received",
+#         "data": {
+#             "days_per_week": days_per_week,
+#             "include_cardio": include_cardio
+#         }
+#     }
 
-    return JSONResponse(content=payload)
+#     return JSONResponse(content=payload)
 
 
 # ---------------------------------------------
 # New route from Jackson (Survey submission)
 # ---------------------------------------------
+# ---------------------------------------------
+# Survey route (store survey + assign plan)
+# ---------------------------------------------
+@app.post("/survey")
+async def receive_survey(raw: dict = Body(...)):
+    """
+    Stores a survey submission in user_surveys, updates users.latest_survey_id,
+    then assigns the correct workout template plan by creating a user_plans doc
+    and updating users.active_plan_id.
 
-# @app.post("/survey")
-# async def receive_survey(raw: dict = Body(...)):
-#     """
-#     Receives survey data from Flutter.
+    - Inserts a NEW survey doc every time (keeps history)
+    - Retakes naturally work because latest_survey_id is overwritten to newest
+    - Plan assignment is based ONLY on:
+        - workout_days_per_week
+        - include_cardio
+    """
+    try:
+        # -------------------------
+        # Normalize keys (compat)
+        # -------------------------
+        user_id = raw.get("user_id")
 
-#     NEW behavior:
-#     - Stores the survey to Mongo (user_surveys when available; otherwise falls back to db.surveys)
-#     - Updates user's latest_survey_id (when schemas are available)
-#     - Assigns/updates the user's plan using plan_assignment service (when available)
+        name = raw.get("name")
+        experience_level = raw.get("experience_level") or raw.get("experienceLevel")
+        goal = raw.get("goal")
 
-#     Backwards compatible:
-#     - Accepts older keys: days_per_week/include_cardio
-#     - Accepts new keys: workout_days_per_week/include_cardio + other new fields
-#     """
-#     print(f"[SURVEY] raw body: {raw}")
+        workout_duration_minutes = raw.get("workout_duration_minutes") or raw.get("workoutDurationMinutes")
 
-#     # -----------------------------
-#     # Normalize payload (support both old + new keys)
-#     # -----------------------------
-#     user_id = raw.get("user_id")
+        workout_days_per_week = (
+            raw.get("workout_days_per_week")
+            or raw.get("workoutDaysPerWeek")
+            or raw.get("days_per_week")
+        )
 
-#     # Old: days_per_week; New: workout_days_per_week
-#     workout_days_per_week = raw.get("workout_days_per_week", raw.get("days_per_week"))
-#     include_cardio = raw.get("include_cardio", raw.get("includeCardio"))
+        include_cardio = raw.get("include_cardio")
+        if include_cardio is None:
+            include_cardio = raw.get("includeCardio")
 
-#     # New survey fields
-#     name = raw.get("name")
-#     experience_level = raw.get("experience_level", raw.get("experienceLevel"))
-#     goal = raw.get("goal")
-#     workout_duration_minutes = raw.get("workout_duration_minutes", raw.get("workoutDurationMinutes"))
+        version = raw.get("version", 1)
+        source = raw.get("source")  # optional
 
-#     # Basic validation
-#     if not user_id:
-#         raise HTTPException(
-#             status_code=status.HTTP_400_BAD_REQUEST,
-#             detail="user_id is required (Mongo ObjectId string).",
-#         )
+        # -------------------------
+        # Basic validation
+        # -------------------------
+        if not user_id:
+            raise HTTPException(status_code=400, detail="user_id is required")
+        if not name:
+            raise HTTPException(status_code=400, detail="name is required")
+        if not experience_level:
+            raise HTTPException(status_code=400, detail="experience_level is required")
+        if not goal:
+            raise HTTPException(status_code=400, detail="goal is required")
+        if workout_duration_minutes is None:
+            raise HTTPException(status_code=400, detail="workout_duration_minutes is required")
+        if workout_days_per_week is None:
+            raise HTTPException(status_code=400, detail="workout_days_per_week is required")
+        if include_cardio is None:
+            raise HTTPException(status_code=400, detail="include_cardio is required")
 
-#     if workout_days_per_week is None:
-#         raise HTTPException(
-#             status_code=status.HTTP_400_BAD_REQUEST,
-#             detail="workout_days_per_week is required.",
-#         )
+        # -------------------------
+        # Normalize types
+        # -------------------------
+        workout_duration_minutes = int(workout_duration_minutes)
+        workout_days_per_week = int(workout_days_per_week)
+        version = int(version)
 
-#     if include_cardio is None:
-#         raise HTTPException(
-#             status_code=status.HTTP_400_BAD_REQUEST,
-#             detail="include_cardio is required.",
-#         )
+        if isinstance(include_cardio, str):
+            include_cardio = include_cardio.strip().lower() in ("1", "true", "yes", "y", "t")
+        else:
+            include_cardio = bool(include_cardio)
 
-#     try:
-#         workout_days_per_week = int(workout_days_per_week)
-#     except Exception:
-#         raise HTTPException(
-#             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-#             detail="workout_days_per_week must be an int.",
-#         )
+        # -------------------------
+        # 1) Store survey (history)
+        # -------------------------
+        from backend.app.database.schemas.user_surveys import create_user_survey
+        from backend.app.database.schemas.user_surveys.user_survey_model import UserSurveyCreate
 
-#     # NOTE: if frontend ever sends "true"/"false" strings, bool("false") == True.
-#     # This keeps current behavior but normalizes common string forms too.
-#     if isinstance(include_cardio, str):
-#         include_cardio = include_cardio.strip().lower() in ("1", "true", "yes", "y", "t")
-#     else:
-#         include_cardio = bool(include_cardio)
+        created_survey = await create_user_survey(
+            UserSurveyCreate(
+                user_id=user_id,
+                name=name,
+                experience_level=experience_level,
+                goal=goal,
+                workout_duration_minutes=workout_duration_minutes,
+                include_cardio=include_cardio,
+                workout_days_per_week=workout_days_per_week,
+                version=version,
+                source=source,
+            )
+        )
 
-#     normalized = {
-#         "user_id": user_id,
-#         "name": name,
-#         "experience_level": experience_level,
-#         "goal": goal,
-#         "workout_duration_minutes": workout_duration_minutes,
-#         "workout_days_per_week": workout_days_per_week,
-#         "include_cardio": include_cardio,
-#         "raw": raw,  # keep raw for debugging during dev
-#     }
+        # -------------------------
+        # 2) Assign plan from latest survey
+        # -------------------------
+        from backend.app.services.plan_assignment import assign_plan_for_user_from_latest_survey
 
-#     # -----------------------------
-#     # Preferred path: use your schemas + plan_assignment service
-#     # -----------------------------
-#     try:
-#         from backend.app.services.plan_assignment import assign_plan_for_user_from_latest_survey
+        created_plan = await assign_plan_for_user_from_latest_survey(user_id=user_id)
 
-#         from backend.app.database.schemas.user_surveys import create_user_survey
-#         from backend.app.database.schemas.user_surveys.user_survey_model import UserSurveyCreate
+        # -------------------------
+        # Response
+        # -------------------------
+        return {
+            "status": "success",
+            "message": "Survey stored, latest_survey_id updated, and plan assigned",
+            "survey_id": str(created_survey.id),
+            "plan_id": str(created_plan.id),
+            "template_plan_id": created_plan.template_plan_id,
+            "active_plan_id": str(created_plan.id),
+        }
 
-#         from backend.app.database.schemas.users.users_collection import update_user
-#         from backend.app.database.schemas.users.user_model import UserUpdate
-
-#     except Exception as import_error:
-#         # -----------------------------
-#         # Fallback: store into existing db.surveys so nothing crashes
-#         # -----------------------------
-#         print(f"[SURVEY] Schema/service imports unavailable. Falling back to db.surveys. Reason: {import_error}")
-#         try:
-#             result = await db.surveys.insert_one(normalized)
-#             return {
-#                 "status": "success",
-#                 "message": "Survey saved (fallback collection). Plan assignment not executed.",
-#                 "inserted_id": str(result.inserted_id),
-#                 "data": {
-#                     "workout_days_per_week": workout_days_per_week,
-#                     "include_cardio": include_cardio,
-#                 },
-#             }
-#         except Exception as e:
-#             print(f"[SURVEY FALLBACK ERROR] {type(e).__name__}: {e}")
-#             raise HTTPException(
-#                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#                 detail=f"Error saving survey data: {e}",
-#             )
-
-#     # -----------------------------
-#     # Real path: store in user_surveys + assign plan
-#     # -----------------------------
-#     try:
-#         # 1) Store survey in user_surveys (append-only)
-#         #    We try the "full" create first. If your model doesn't have extra fields yet,
-#         #    we fallback to the minimal required fields + raw.
-#         try:
-#             survey_doc = UserSurveyCreate(
-#                 user_id=user_id,
-#                 workout_days_per_week=workout_days_per_week,
-#                 include_cardio=include_cardio,
-#                 name=name,
-#                 experience_level=experience_level,
-#                 goal=goal,
-#                 workout_duration_minutes=workout_duration_minutes,
-#             )
-#         except Exception as model_err:
-#             print(f"[SURVEY] UserSurveyCreate missing fields (ok). Falling back to minimal fields. Reason: {model_err}")
-#             survey_doc = UserSurveyCreate(
-#                 user_id=user_id,
-#                 workout_days_per_week=workout_days_per_week,
-#                 include_cardio=include_cardio,
-#                 raw=raw,  # if your model supports raw/metadata; if not, remove this line
-#             )
-
-#         created_survey = await create_user_survey(survey_doc)
-
-#         # 2) Update user's "current survey" pointer (retakes naturally overwrite this pointer)
-#         try:
-#             await update_user(user_id, UserUpdate(latest_survey_id=str(created_survey.id)))
-#         except Exception as pointer_err:
-#             print(f"[SURVEY] Could not update latest_survey_id via update_user: {pointer_err}")
-
-#         # 3) Assign/Update plan (service already deactivates existing plan by default)
-#         new_plan = await assign_plan_for_user_from_latest_survey(user_id=user_id)
-
-#         return {
-#             "status": "success",
-#             "message": "Survey stored and plan assigned.",
-#             "survey_id": str(created_survey.id),
-#             "plan_id": str(new_plan.id),
-#             "template_plan_id": new_plan.template_plan_id,
-#             "data": {
-#                 "workout_days_per_week": workout_days_per_week,
-#                 "include_cardio": include_cardio,
-#             },
-#         }
-
-#     except HTTPException:
-#         raise
-#     except Exception as e:
-#         print(f"[SURVEY STORE/ASSIGN ERROR] {type(e).__name__}: {e}")
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#             detail=f"Error storing survey / assigning plan: {e}",
-#         )
-
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[SURVEY ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error storing survey / assigning plan: {e}",
+        )
 
 
 # ----------------------------------------------------
