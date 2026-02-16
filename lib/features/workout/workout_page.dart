@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'dart:convert';
 import 'package:provider/provider.dart';
 import 'package:personal_trainer_app/features/shared/services/workout_api.dart';
 import 'package:personal_trainer_app/features/shared/services/workout_provider.dart';
+
 
 class StartWorkoutScreen extends StatefulWidget {
   const StartWorkoutScreen({super.key});
@@ -197,7 +197,8 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
             // Currently showing raw JSON for debugging/testing.
             // A teammate will build out the proper exercise card UI.
             // They can access exercises via: context.watch<WorkoutProvider>().exercises
-            Expanded(
+
+      Expanded(
               child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -213,24 +214,70 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
                         child: ListView.builder(
                           itemCount: exercises.length,
                           itemBuilder: (context, index) {
-                            final exercise = exercises[index] as Map<String, dynamic>;
+                            final exercise =
+                                exercises[index] as Map<String, dynamic>;
+
+                            final name = (exercise['name'] ??
+                                    'Exercise ${index + 1}')
+                                .toString();
+
+                            // Try common thumbnail keys; backend uses thumbnail_url
+                            final thumb = (exercise['thumbnail_url'] ??
+                                    exercise['thumbnailUrl'] ??
+                                    exercise['thumbnail'] ??
+                                    '')
+                                .toString()
+                                .trim();
+
+                            final hasThumb = thumb.isNotEmpty;
+
                             return Card(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              child: Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              child: InkWell(
+                                onTap: () {
+                                  // Optional: later navigate to individual exercise screen
+                                  debugPrint('Tapped exercise: $name');
+                                },
+                                child: Row(
                                   children: [
-                                    Text(
-                                      'Exercise ${index + 1}',
-                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    // Thumbnail area (fixed size so layout doesn't shift)
+                                    SizedBox(
+                                      width: 110,
+                                      height: 90,
+                                      child: hasThumb
+                                          ? ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              child: Image.network(
+                                                thumb,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (context, error,
+                                                    stackTrace) {
+                                                  return _thumbPlaceholder(
+                                                      context);
+                                                },
+                                              ),
+                                            )
+                                          : _thumbPlaceholder(context),
                                     ),
-                                    const SizedBox(height: 4),
-                                    // Display each key-value pair
-                                    ...exercise.entries.map((entry) => Text(
-                                      '${entry.key}: ${entry.value}',
-                                      style: const TextStyle(fontSize: 12),
-                                    )),
+                                    const SizedBox(width: 12),
+
+                                    // Text area
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 12),
+                                        child: Text(
+                                          name,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
                                   ],
                                 ),
                               ),
@@ -308,5 +355,19 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
       default:
         return ['General'];
     }
+  }
+
+  Widget _thumbPlaceholder(BuildContext context) {
+    return Container(
+      width: 110,
+      height: 90,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Center(
+        child: Icon(Icons.image_not_supported_outlined),
+      ),
+    );
   }
 }
