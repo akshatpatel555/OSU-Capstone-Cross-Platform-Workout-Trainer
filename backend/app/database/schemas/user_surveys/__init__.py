@@ -1,3 +1,5 @@
+# backend/app/database/schemas/user_surveys/__init__.py
+
 # Models / enums
 from .user_survey_model import (
     FitnessGoal,

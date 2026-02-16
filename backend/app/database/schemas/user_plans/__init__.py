@@ -1,3 +1,5 @@
+# backend/app/database/schemas/user_plans/__init__.py
+
 """
 User plans schema package.
 

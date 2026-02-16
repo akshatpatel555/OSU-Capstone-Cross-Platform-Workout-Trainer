@@ -1,3 +1,5 @@
+# backend/app/database/schemas/users/user_schema.py
+
 """
 MongoDB JSON Schema validator for the `users` collection.
 

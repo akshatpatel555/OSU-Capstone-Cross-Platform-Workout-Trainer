@@ -1,3 +1,5 @@
+// lib/features/home/home_shell.dart
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../workout/workout_page.dart';
@@ -44,7 +46,7 @@ class _HomeShellState extends State<HomeShell> {
           )
         : switch (selectedIndex) {
             0 => const WelcomePage(),
-            1 => const StartWorkoutScreen(),
+            1 => WorkoutPage(),
             _ => const SizedBox.shrink(),
           };
 

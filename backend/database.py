@@ -1,3 +1,4 @@
+# backend/database.py
 from motor.motor_asyncio import AsyncIOMotorClient
 from dotenv import load_dotenv
 from pathlib import Path

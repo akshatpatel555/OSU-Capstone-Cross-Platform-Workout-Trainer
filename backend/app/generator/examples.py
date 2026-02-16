@@ -147,3 +147,4 @@ if __name__ == "__main__":
     demo_workout_structure()
     
     print("\n" + "=" * 60)
+

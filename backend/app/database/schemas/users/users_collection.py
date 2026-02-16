@@ -1,3 +1,5 @@
+# backend/app/database/schemas/users/users_collection.py
+
 from __future__ import annotations
 import os
 from dotenv import load_dotenv
@@ -114,9 +116,28 @@ async def update_user(user_id: str, patch: UserUpdate) -> Optional[UserInDB]:
 
     update_fields: Dict[str, Any] = {}
 
-    for top_level_field in ("display_name", "avatar_url", "status", "roles"):
+    # for top_level_field in ("display_name", "avatar_url", "status", "roles"):
+    #     if top_level_field in patch_payload:
+    #         update_fields[top_level_field] = patch_payload[top_level_field]
+
+
+    for top_level_field in (
+        "display_name",
+        "avatar_url",
+        "status",
+        "roles",
+        "latest_survey_id",
+        "active_plan_id",
+    ):
         if top_level_field in patch_payload:
-            update_fields[top_level_field] = patch_payload[top_level_field]
+            value = patch_payload[top_level_field]
+
+            # Store these pointers as real ObjectIds when provided as strings
+            if top_level_field in ("latest_survey_id", "active_plan_id") and value is not None:
+                value = convert_to_object_id(str(value))
+
+            update_fields[top_level_field] = value
+
 
     if "profile" in patch_payload and isinstance(patch_payload["profile"], dict):
         for key, value in patch_payload["profile"].items():

@@ -1,3 +1,5 @@
+# backend/app/database/schemas/user_surveys/user_survey_schema.py
+
 """
 MongoDB JSON Schema validator for the `user_surveys` collection.
 

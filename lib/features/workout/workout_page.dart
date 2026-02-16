@@ -7,96 +7,116 @@ import 'package:personal_trainer_app/features/shared/services/workout_provider.d
 class StartWorkoutScreen extends StatefulWidget {
   const StartWorkoutScreen({super.key});
 
+class WorkoutPage extends StatefulWidget {
+  const WorkoutPage({super.key});
+
+
   @override
-  State<StartWorkoutScreen> createState() => _StartWorkoutScreenState();
+  State<WorkoutPage> createState() => _WorkoutPageState();
 }
 
-class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
+class _WorkoutPageState extends State<WorkoutPage> {
+  bool _isWorkoutActive = false;
   bool _isLoading = false;
-
-  // ============================================================================
-  // Test User Data
-  // ============================================================================
-  // Hardcoded test data that matches our MongoDB schema field names.
-  // This will be replaced with real user data fetched from the database.
+  late PageController _pageController;
+  int _currentPageIndex = 0;
 
   final Map<String, dynamic> testUserData = {
     "user_id": "697a88311c0134d52db51bfa",
-    "name": "Test User 1",
-    "experience_level": "Beginner",
-    "goal": "build muscle",
-    "workout_location": "gym",
-    "workout_duration_minutes": 60,
-    "include_cardio": true,
-    "workout_days_per_week": 4,
-    "program_id": 1,
   };
 
-  // ============================================================================
-  // Generate Workout
-  // ============================================================================
-  // Calls the backend API to generate a workout based on user data.
-  // On success, stores the result in WorkoutProvider so it persists across tabs.
-  // The Provider notifies listeners which triggers a rebuild to show the workout UI.
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(initialPage: 0);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
   Future<void> _generateWorkout() async {
     setState(() => _isLoading = true);
-
-    // Call the FastAPI backend - this hits POST /workout/generate
     final result = await WorkoutApiService.generateWorkout(testUserData);
 
     if (result != null && result['status'] == 'success') {
-      // Store in Provider so it survives tab switches and is accessible app-wide
       if (mounted) {
         context.read<WorkoutProvider>().setWorkout(result['workout']);
       }
-      setState(() => _isLoading = false);
-    } else {
-      setState(() => _isLoading = false);
     }
+    setState(() => _isLoading = false);
+  }
+
+  void _startWorkout() {
+    setState(() {
+      _isWorkoutActive = true;
+      _currentPageIndex = 0;
+    });
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(0);
+    }
+  }
+
+  void _finishWorkout() {
+    setState(() {
+      _isWorkoutActive = false;
+      _currentPageIndex = 0;
+    });
+  }
+
+  List<String> _exerciseNames(Map<String, dynamic> workout) {
+    final exercises = workout['exercises'] as List<dynamic>? ?? [];
+    return exercises
+        .map((e) => (e as Map<String, dynamic>)['name']?.toString() ?? 'Unknown')
+        .toList();
+  }
+
+  Future<void> _skipWorkout() async {
+    setState(() => _isLoading = true);
+
+    // Get current program day from the workout data
+    final workoutProvider = context.read<WorkoutProvider>();
+    final currentData = workoutProvider.currentWorkout;
+    final currentDay = currentData?['program_day'] ?? 1;
+
+    // Call skip endpoint with current day
+    final result = await WorkoutApiService.skipWorkout(
+      testUserData['user_id'],
+      currentDay,
+    );
+
+    if (result != null && result['status'] == 'success') {
+      if (mounted) {
+        context.read<WorkoutProvider>().setWorkout(result['workout']);
+      }
+    }
+    
+    setState(() => _isLoading = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    // ========================================================================
-    // Provider State Access
-    // ========================================================================
-    // Using context.watch() to listen for changes to the workout data.
-    // When WorkoutProvider.setWorkout() is called anywhere in the app,
-    // this widget will automatically rebuild with the new data.
     final workoutProvider = context.watch<WorkoutProvider>();
     final data = workoutProvider.currentWorkout;
 
-    // ========================================================================
-    // Empty State - No workout generated yet
-    // ========================================================================
-    // Shows a prompt with a generate button if there's no workout data
     if (data == null) {
       return Scaffold(
-        appBar: AppBar(
-          title: const Text("Start Workout"),
-          centerTitle: true,
-        ),
+        appBar: AppBar(title: const Text("Workout Starter")),
         body: Center(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Icon(Icons.fitness_center, size: 64, color: Colors.grey),
               const SizedBox(height: 16),
-              const Text(
-                'No workout generated yet',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-              ),
+              const Text('No workout generated yet', style: TextStyle(fontSize: 18)),
               const SizedBox(height: 16),
-              // Generate button with loading spinner
               ElevatedButton(
                 onPressed: _isLoading ? null : _generateWorkout,
-                child: _isLoading
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Generate Workout'),
+                child: _isLoading 
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) 
+                  : const Text('Generate Workout'),
               ),
             ],
           ),
@@ -104,91 +124,75 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
       );
     }
 
-    // ========================================================================
-    // Workout Display - Parse the generator response
-    // ========================================================================
-    // The response structure from the generator is:
-    // {
-    //   "workout": {
-    //     "workout_type": "upper_body",
-    //     "duration": 60,
-    //     "exercises": [...],
-    //     ...
-    //   },
-    //   "program_day": 1,
-    //   "can_skip": true,
-    //   "skip_preview": "lower_body"
-    // }
     final workout = data['workout'] ?? {};
-    final workoutType = workout['workout_type'] ?? 'Unknown';
-    final duration = workout['duration'] ?? 0;
     final exercises = workout['exercises'] as List<dynamic>? ?? [];
-    final muscleGroups = _getMuscleGroups(workoutType);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Start Workout"),
-        centerTitle: true,
+        title: Text(_isWorkoutActive 
+            ? "Exercise ${_currentPageIndex + 1} of ${exercises.length}" 
+            : "Workout Ready"),
+        backgroundColor: const Color.fromARGB(255, 52, 151, 61),
+        foregroundColor: Colors.white,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            const Text(
-              "Today's Workout",
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
+      body: _isWorkoutActive 
+          ? _buildPagedTrackingView(exercises) 
+          : _buildStartView(workout),
+    );
+  }
+
+  Widget _buildStartView(Map<String, dynamic> workout) {
+  final exercises = workout['exercises'] as List<dynamic>? ?? [];
+
+  return Center(
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(Icons.fitness_center, size: 100, color: Colors.blueAccent),
+        const SizedBox(height: 20),
+        Text(
+          workout['workout_type']?.toString().toUpperCase() ?? "WORKOUT",
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+        Text(
+          "${workout['duration']} min | ${exercises.length} Exercises",
+          style: const TextStyle(color: Colors.grey),
+        ),
+
+        const SizedBox(height: 16),
+
+
+        SizedBox(
+          width: 420, 
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Exercises (${exercises.length})',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const Divider(),
+                  SizedBox(
+                    height: 200, // prevents overflow in Center/Column
+                    child: ListView.builder(
+                      itemCount: exercises.length,
+                      itemBuilder: (context, index) {
+                        final exercise = exercises[index] as Map<String, dynamic>;
+                        final name = exercise['name']?.toString() ?? 'Unknown';
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text("${index + 1}. $name"),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            
-            // Workout overview card 
-            Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Workout type
-                    Text(
-                      _formatWorkoutType(workoutType),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(Icons.timer, size: 18),
-                        const SizedBox(width: 6),
-                        Text("Estimated Time: $duration min"),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      "Muscle Groups",
-                      style: TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                    const SizedBox(height: 8),
-                    // Muscle group chips based on workout type
-                    Wrap(
-                      spacing: 8,
-                      children: muscleGroups
-                          .map((group) => Chip(label: Text(group)))
-                          .toList(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+
             const SizedBox(height: 16),
             
             // ================================================================
@@ -286,75 +290,187 @@ class _StartWorkoutScreenState extends State<StartWorkoutScreen> {
                         ),
                       ),
                     ],
-                  ),
-                ),
-              ),
+
+          ),
+        ),
+
+        const SizedBox(height: 24),
+
+        ElevatedButton(
+          onPressed: _startWorkout,
+          style: ElevatedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+          ),
+          child: const Text("START WORKOUT"),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            OutlinedButton(
+              onPressed: _isLoading ? null : _skipWorkout,
+              child: _isLoading
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text("Skip Workout"),
             ),
-            
-            // Action buttons - not implemented yet
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: ElevatedButton(
-                onPressed: () {},
-                style: ElevatedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text(
-                  "Start Workout",
-                  style: TextStyle(fontSize: 18),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton(
-                onPressed: () {},
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text("View Exercises"),
-              ),
-            ),
+            const SizedBox(width: 12),
+            TextButton(onPressed: _generateWorkout, child: const Text("Regenerate")),
           ],
         ),
+      ],
+    ),
+  );
+}
+
+
+  Widget _buildPagedTrackingView(List<dynamic> exercises) {
+    return Column(
+      children: [
+        LinearProgressIndicator(
+          value: (exercises.isEmpty) ? 0 : (_currentPageIndex + 1) / exercises.length,
+          backgroundColor: Colors.grey[300],
+          color: Colors.blueAccent,
+          minHeight: 8,
+        ),
+        Expanded(
+          child: PageView.builder(
+            controller: _pageController,
+            physics: const NeverScrollableScrollPhysics(),
+            onPageChanged: (index) => setState(() => _currentPageIndex = index),
+            itemCount: exercises.length,
+            itemBuilder: (context, index) => _buildExercisePage(exercises, index),
+          ),
+        ),
+        _buildNavigationButtons(exercises),
+      ],
+    );
+  }
+
+  Widget _buildExercisePage(List<dynamic> exercises, int index) {
+    final exercise = exercises[index];
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(exercise['category']?.toString().toUpperCase() ?? "EXERCISE", 
+               style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
+          Text(exercise['name'] ?? "Unknown", style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 30),
+          _buildSetHeader(),
+          Expanded(
+            child: ListView(
+              children: [
+                ...List.generate(3, (setIndex) => _buildSetRow(setIndex + 1)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  // Converts workout_type from snake_case to Title Case for display
-  String _formatWorkoutType(String type) {
-    return type
-        .split('_')
-        .map((word) => word[0].toUpperCase() + word.substring(1))
-        .join(' ');
+  Widget _buildNavigationButtons(List<dynamic> exercises) {
+  final bool isLastPage = _currentPageIndex == exercises.length - 1;
+
+  return Container(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            if (_currentPageIndex > 0)
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _pageController.previousPage(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+
+                  ),
+                  child: const Text("BACK"),
+                ),
+              )
+            else
+              const Spacer(),
+            const SizedBox(width: 20),
+            Expanded(
+              flex: 2,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isLastPage ? Colors.green : Colors.blueAccent,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () {
+                  if (isLastPage) {
+                    _finishWorkout();
+                  } else {
+                    _pageController.nextPage(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                    );
+                  }
+                },
+                child: Text(isLastPage ? "FINISH WORKOUT" : "NEXT EXERCISE"),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
+    ),
+  );
+}
+
+
+  Widget _buildSetHeader() {
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Expanded(flex: 1, child: Text("SET", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey))),
+          Expanded(flex: 2, child: Text("WEIGHT", textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey))),
+          Expanded(flex: 2, child: Text("REPS", textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey))),
+        ],
+      ),
+    );
   }
 
-  // Returns muscle groups based on workout type
-  // This is hardcoded for now but matches what the generator targets
-  List<String> _getMuscleGroups(String workoutType) {
-    switch (workoutType.toLowerCase()) {
-      case 'push':
-        return ['Chest', 'Shoulders', 'Triceps'];
-      case 'pull':
-        return ['Back', 'Biceps', 'Rear Delts'];
-      case 'legs':
-        return ['Quads', 'Hamstrings', 'Glutes', 'Calves'];
-      case 'upper_body':
-        return ['Chest', 'Back', 'Shoulders', 'Arms'];
-      case 'full_body':
-        return ['Full Body'];
-      case 'cardio':
-        return ['Cardio'];
-      default:
-        return ['General'];
-    }
+  Widget _buildSetRow(int setNum) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      child: Row(
+        children: [
+          Expanded(flex: 1, child: CircleAvatar(radius: 15, backgroundColor: Colors.blue.withOpacity(0.1), child: Text("$setNum", style: const TextStyle(fontSize: 12)))),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: TextField(
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              decoration: InputDecoration(
+                hintText: "0",
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: TextField(
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              decoration: InputDecoration(
+                hintText: "0",
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _thumbPlaceholder(BuildContext context) {

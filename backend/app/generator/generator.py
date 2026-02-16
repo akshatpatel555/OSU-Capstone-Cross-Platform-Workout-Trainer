@@ -74,7 +74,8 @@ class WorkoutGenerator:
     
     def generate_workout(
         self,
-        user_data: Optional[Dict[str, Any]] = None
+        user_data: Optional[Dict[str, Any]] = None,
+        workout_count_override: Optional[int] = None
     ) -> GeneratedWorkout:
         """
         Generate the next workout for the user.
@@ -92,20 +93,25 @@ class WorkoutGenerator:
             GeneratedWorkout containing the workout and metadata
         """
         # Load from database or use provided data
-        if user_data:
+        if user_data and len(user_data) > 1:
+            # Full test data provided - use it directly
             self._user_data = UserData(
-            user_id=user_data.get("user_id", self.user_id),
-            name=user_data.get("name", "User"),
-            experience_level=user_data.get("experience_level", "intermediate").lower(),
-            goals=user_data.get("goal", "general fitness"), 
-            workout_location=user_data.get("workout_location", "gym"),
-            duration=user_data.get("workout_duration_minutes", 60),  
-            cardio_preference=user_data.get("include_cardio", True),  
-            days_per_week=user_data.get("workout_days_per_week", 4),  
-            program_id=user_data.get("program_id", 1),
-        )
+                user_id=user_data.get("user_id", self.user_id),
+                name=user_data.get("name", "User"),
+                experience_level=user_data.get("experience_level", "intermediate").lower(),
+                goals=user_data.get("goal", "general fitness"), 
+                workout_location=user_data.get("workout_location", "gym"),
+                duration=user_data.get("workout_duration_minutes", 60),  
+                cardio_preference=user_data.get("include_cardio", True),  
+                days_per_week=user_data.get("workout_days_per_week", 4),  
+                program_id=user_data.get("program_id", 1),
+            )
         else:
+            # Only user_id provided (or nothing) - fetch from database
             self._load_user_data()
+
+        if workout_count_override is not None:
+            self._workout_count = workout_count_override
         
         if not self._user_data:
             raise ValueError(f"Could not load data for user: {self.user_id}")
