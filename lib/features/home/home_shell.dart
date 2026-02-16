@@ -1,3 +1,5 @@
+// lib/features/home/home_shell.dart
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../workout/workout_page.dart';

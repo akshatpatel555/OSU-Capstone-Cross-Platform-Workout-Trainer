@@ -1,3 +1,5 @@
+// lib/app/app.dart
+
 import 'package:flutter/material.dart';
 import '../features/auth/auth_wrapper.dart';
 import 'theme.dart';

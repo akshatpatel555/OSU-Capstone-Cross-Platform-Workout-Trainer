@@ -1,3 +1,5 @@
+# backend/app/database/schemas/users/seed_users.py (used for testing)
+
 import os
 from dotenv import load_dotenv
 from pymongo import MongoClient, UpdateOne

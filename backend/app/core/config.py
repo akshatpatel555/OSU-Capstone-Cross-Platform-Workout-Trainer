@@ -1,3 +1,5 @@
+# backend/app/core/config.py
+
 """
 Config module for defining settings class. 
 Loads config values or .env 

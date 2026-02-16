@@ -1,13 +1,15 @@
+# backend/app/main.py
+from typing import Optional
 from fastapi import FastAPI, HTTPException, status, Body
 from fastapi.middleware.cors import CORSMiddleware
-from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
-from .data import list_workouts, add_workout
-from backend.database import db
-from .generator.generator import generate_workout
 from bson import ObjectId
 from fastapi import HTTPException, status
 from fastapi.responses import JSONResponse
-
+from pydantic import BaseModel, EmailStr
+from backend.database import db
+from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
+from .data import list_workouts, add_workout
+from .generator.generator import generate_workout
 
 app = FastAPI(title="Personal Trainer Demo API", version="0.1.0")
 
@@ -19,6 +21,95 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+class EnsureUserRequest(BaseModel):
+    email: EmailStr
+    provider: str = "email"  # "email" | "google" | "apple"
+    provider_user_id: Optional[str] = None
+    display_name: Optional[str] = None
+    timezone: str = "America/Los_Angeles"
+    units: str = "imperial"
+
+@app.post("/users/ensure")
+async def ensure_user(payload: EnsureUserRequest):
+    """
+    Idempotent: create the user in Mongo if they don't exist yet; otherwise return existing.
+    Uses email as the primary lookup key (lowercased).
+    """
+    email = str(payload.email).lower()
+
+    # 1) Preferred path: use your schemas/repo functions if available
+    try:
+        from backend.app.database.schemas.users import (
+            get_user_by_email,
+            create_user,
+            UserCreate,
+            UserPublic,
+        )
+
+        existing = await get_user_by_email(email)
+        if existing:
+            return {"status": "success", "user": UserPublic.from_db(existing).model_dump()}
+
+        # Create with defaults that match your schema
+        new_user = await create_user(
+            UserCreate(
+                email=email,
+                display_name=payload.display_name,
+                auth={
+                    "provider": payload.provider,
+                    "provider_user_id": payload.provider_user_id,
+                },
+                profile={
+                    "units": payload.units,
+                    "timezone": payload.timezone,
+                },
+                preferences={},
+                status="active",
+                roles=["user"],
+            )
+        )
+
+        return {"status": "success", "user": UserPublic.from_db(new_user).model_dump()}
+
+    except Exception as schema_path_error:
+        # 2) Fallback path: write directly using your existing db handle (Motor)
+        print(f"[USERS ENSURE] schema path not used: {type(schema_path_error).__name__}: {schema_path_error}")
+
+        import os
+        from datetime import datetime, timezone
+
+        USERS_COLLECTION_NAME = os.getenv("MONGODB_USERS_COLLECTION", "users")
+        users_collection = db[USERS_COLLECTION_NAME] if hasattr(db, "__getitem__") else db.users
+
+        existing = await users_collection.find_one({"email": email})
+        if existing:
+            existing["_id"] = str(existing["_id"])
+            # Convert pointers if they exist
+            if "latest_survey_id" in existing and existing["latest_survey_id"] is not None:
+                existing["latest_survey_id"] = str(existing["latest_survey_id"])
+            if "active_plan_id" in existing and existing["active_plan_id"] is not None:
+                existing["active_plan_id"] = str(existing["active_plan_id"])
+            return {"status": "success", "user": existing}
+
+        now = datetime.now(timezone.utc)
+        doc = {
+            "email": email,
+            "display_name": payload.display_name,
+            "auth": {"provider": payload.provider, "provider_user_id": payload.provider_user_id},
+            "preferences": {},
+            "profile": {"units": payload.units, "timezone": payload.timezone},
+            "roles": ["user"],
+            "status": "active",
+            "created_at": now,
+            "updated_at": now,
+            "latest_survey_id": None,
+            "active_plan_id": None,
+        }
+
+        result = await users_collection.insert_one(doc)
+        doc["_id"] = str(result.inserted_id)
+        return {"status": "success", "user": doc}
 
 @app.get("/health")
 def health():
@@ -64,6 +155,182 @@ async def receive_survey(raw: dict = Body(...)):
     }
 
     return JSONResponse(content=payload)
+
+
+# ---------------------------------------------
+# New route from Jackson (Survey submission)
+# ---------------------------------------------
+
+# @app.post("/survey")
+# async def receive_survey(raw: dict = Body(...)):
+#     """
+#     Receives survey data from Flutter.
+
+#     NEW behavior:
+#     - Stores the survey to Mongo (user_surveys when available; otherwise falls back to db.surveys)
+#     - Updates user's latest_survey_id (when schemas are available)
+#     - Assigns/updates the user's plan using plan_assignment service (when available)
+
+#     Backwards compatible:
+#     - Accepts older keys: days_per_week/include_cardio
+#     - Accepts new keys: workout_days_per_week/include_cardio + other new fields
+#     """
+#     print(f"[SURVEY] raw body: {raw}")
+
+#     # -----------------------------
+#     # Normalize payload (support both old + new keys)
+#     # -----------------------------
+#     user_id = raw.get("user_id")
+
+#     # Old: days_per_week; New: workout_days_per_week
+#     workout_days_per_week = raw.get("workout_days_per_week", raw.get("days_per_week"))
+#     include_cardio = raw.get("include_cardio", raw.get("includeCardio"))
+
+#     # New survey fields
+#     name = raw.get("name")
+#     experience_level = raw.get("experience_level", raw.get("experienceLevel"))
+#     goal = raw.get("goal")
+#     workout_duration_minutes = raw.get("workout_duration_minutes", raw.get("workoutDurationMinutes"))
+
+#     # Basic validation
+#     if not user_id:
+#         raise HTTPException(
+#             status_code=status.HTTP_400_BAD_REQUEST,
+#             detail="user_id is required (Mongo ObjectId string).",
+#         )
+
+#     if workout_days_per_week is None:
+#         raise HTTPException(
+#             status_code=status.HTTP_400_BAD_REQUEST,
+#             detail="workout_days_per_week is required.",
+#         )
+
+#     if include_cardio is None:
+#         raise HTTPException(
+#             status_code=status.HTTP_400_BAD_REQUEST,
+#             detail="include_cardio is required.",
+#         )
+
+#     try:
+#         workout_days_per_week = int(workout_days_per_week)
+#     except Exception:
+#         raise HTTPException(
+#             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+#             detail="workout_days_per_week must be an int.",
+#         )
+
+#     # NOTE: if frontend ever sends "true"/"false" strings, bool("false") == True.
+#     # This keeps current behavior but normalizes common string forms too.
+#     if isinstance(include_cardio, str):
+#         include_cardio = include_cardio.strip().lower() in ("1", "true", "yes", "y", "t")
+#     else:
+#         include_cardio = bool(include_cardio)
+
+#     normalized = {
+#         "user_id": user_id,
+#         "name": name,
+#         "experience_level": experience_level,
+#         "goal": goal,
+#         "workout_duration_minutes": workout_duration_minutes,
+#         "workout_days_per_week": workout_days_per_week,
+#         "include_cardio": include_cardio,
+#         "raw": raw,  # keep raw for debugging during dev
+#     }
+
+#     # -----------------------------
+#     # Preferred path: use your schemas + plan_assignment service
+#     # -----------------------------
+#     try:
+#         from backend.app.services.plan_assignment import assign_plan_for_user_from_latest_survey
+
+#         from backend.app.database.schemas.user_surveys import create_user_survey
+#         from backend.app.database.schemas.user_surveys.user_survey_model import UserSurveyCreate
+
+#         from backend.app.database.schemas.users.users_collection import update_user
+#         from backend.app.database.schemas.users.user_model import UserUpdate
+
+#     except Exception as import_error:
+#         # -----------------------------
+#         # Fallback: store into existing db.surveys so nothing crashes
+#         # -----------------------------
+#         print(f"[SURVEY] Schema/service imports unavailable. Falling back to db.surveys. Reason: {import_error}")
+#         try:
+#             result = await db.surveys.insert_one(normalized)
+#             return {
+#                 "status": "success",
+#                 "message": "Survey saved (fallback collection). Plan assignment not executed.",
+#                 "inserted_id": str(result.inserted_id),
+#                 "data": {
+#                     "workout_days_per_week": workout_days_per_week,
+#                     "include_cardio": include_cardio,
+#                 },
+#             }
+#         except Exception as e:
+#             print(f"[SURVEY FALLBACK ERROR] {type(e).__name__}: {e}")
+#             raise HTTPException(
+#                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#                 detail=f"Error saving survey data: {e}",
+#             )
+
+#     # -----------------------------
+#     # Real path: store in user_surveys + assign plan
+#     # -----------------------------
+#     try:
+#         # 1) Store survey in user_surveys (append-only)
+#         #    We try the "full" create first. If your model doesn't have extra fields yet,
+#         #    we fallback to the minimal required fields + raw.
+#         try:
+#             survey_doc = UserSurveyCreate(
+#                 user_id=user_id,
+#                 workout_days_per_week=workout_days_per_week,
+#                 include_cardio=include_cardio,
+#                 name=name,
+#                 experience_level=experience_level,
+#                 goal=goal,
+#                 workout_duration_minutes=workout_duration_minutes,
+#             )
+#         except Exception as model_err:
+#             print(f"[SURVEY] UserSurveyCreate missing fields (ok). Falling back to minimal fields. Reason: {model_err}")
+#             survey_doc = UserSurveyCreate(
+#                 user_id=user_id,
+#                 workout_days_per_week=workout_days_per_week,
+#                 include_cardio=include_cardio,
+#                 raw=raw,  # if your model supports raw/metadata; if not, remove this line
+#             )
+
+#         created_survey = await create_user_survey(survey_doc)
+
+#         # 2) Update user's "current survey" pointer (retakes naturally overwrite this pointer)
+#         try:
+#             await update_user(user_id, UserUpdate(latest_survey_id=str(created_survey.id)))
+#         except Exception as pointer_err:
+#             print(f"[SURVEY] Could not update latest_survey_id via update_user: {pointer_err}")
+
+#         # 3) Assign/Update plan (service already deactivates existing plan by default)
+#         new_plan = await assign_plan_for_user_from_latest_survey(user_id=user_id)
+
+#         return {
+#             "status": "success",
+#             "message": "Survey stored and plan assigned.",
+#             "survey_id": str(created_survey.id),
+#             "plan_id": str(new_plan.id),
+#             "template_plan_id": new_plan.template_plan_id,
+#             "data": {
+#                 "workout_days_per_week": workout_days_per_week,
+#                 "include_cardio": include_cardio,
+#             },
+#         }
+
+#     except HTTPException:
+#         raise
+#     except Exception as e:
+#         print(f"[SURVEY STORE/ASSIGN ERROR] {type(e).__name__}: {e}")
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail=f"Error storing survey / assigning plan: {e}",
+#         )
+
+
 
 # ----------------------------------------------------
 # New route for Jackson’s MongoDB integration
