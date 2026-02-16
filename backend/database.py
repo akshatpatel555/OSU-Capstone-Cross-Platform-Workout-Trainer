@@ -1,9 +1,11 @@
 from motor.motor_asyncio import AsyncIOMotorClient
 from dotenv import load_dotenv
+from pathlib import Path
 import os
 
-# Load environment variables
-load_dotenv("backend/.env")
+
+# Load environment variables from backend/.env reliably
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # Get connection details
 MONGODB_URI = os.getenv("MONGODB_URI")
