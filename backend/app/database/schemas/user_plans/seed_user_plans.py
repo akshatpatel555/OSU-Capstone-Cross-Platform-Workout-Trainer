@@ -1,3 +1,5 @@
+# backend/app/database/schemas/user_plans/seed_user_plans.py
+
 """
 seed_user_plans.py
 

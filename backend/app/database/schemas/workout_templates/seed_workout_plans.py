@@ -1,3 +1,5 @@
+# backend/app/database/schemas/workout_templates/seed_workout_plans.py
+
 import os
 from dotenv import load_dotenv
 from pymongo import MongoClient, UpdateOne

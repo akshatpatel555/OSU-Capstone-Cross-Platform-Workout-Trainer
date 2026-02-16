@@ -31,6 +31,7 @@ class SurveyData {
       'workout_duration_minutes': workoutDurationMinutes,
       'include_cardio': includeCardio,
       'workout_days_per_week': workoutDaysPerWeek,
+      'version': 1,
     };
   }
 }
@@ -65,7 +66,7 @@ class _SurveyPageState extends State<SurveyPage> {
     super.initState();
     _survey = SurveyData();
 
-    // Default starting values (optional, but makes UI feel nicer)
+    // Default starting values
     _survey.workoutDaysPerWeek = 2;
 
     if (!widget.clearExisting) {
