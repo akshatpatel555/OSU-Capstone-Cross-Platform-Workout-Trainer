@@ -9,6 +9,9 @@ from backend.database import db
 from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
 from .data import list_workouts, add_workout
 from .generator.generator import generate_workout
+from fastapi import Path
+
+
 
 app = FastAPI(title="Personal Trainer Demo API", version="0.1.0")
 
@@ -381,6 +384,40 @@ async def generate_user_workout(user_data: dict = Body(...)):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error generating workout: {e}"
         )
+
+# ----------------------------------------------------
+# New route: Get one exercise by ID
+# ----------------------------------------------------
+@app.get("/exercises/{exercise_id}")
+async def get_exercise(exercise_id: str = Path(...)):
+    """
+    Fetch a single exercise from MongoDB by its ID.
+    Used by the Individual Exercise Screen in Flutter.
+    """
+    try:
+        doc = await db.exercises.find_one({"_id": ObjectId(exercise_id)})
+
+        if not doc:
+            raise HTTPException(status_code=404, detail="Exercise not found")
+
+        # Convert ObjectId to string
+        doc["_id"] = str(doc["_id"])
+
+        return {
+            "id": doc["_id"],
+            "name": doc.get("name", ""),
+            "description": doc.get("instructions", ""),   
+            "thumbnail_url": doc.get("thumbnail_url") or doc.get("thumbnail"),
+}
+
+
+    except Exception as e:
+        print(f"[EXERCISE FETCH ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching exercise: {e}"
+        )
+
     
 # =============================================================================
 # Skip Workout Route
