@@ -1,3 +1,5 @@
+# backend/app/database/schemas/user_plans/user_plan_model.py
+
 """
 user_plan_model.py
 

@@ -1,12 +1,16 @@
+# backend/app/main.py
+from typing import Optional
 from fastapi import FastAPI, HTTPException, status, Body
 from fastapi.middleware.cors import CORSMiddleware
+from bson import ObjectId
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, EmailStr
+from backend.database import db
 from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
 from .data import list_workouts, add_workout
-from backend.database import db
 from .generator.generator import generate_workout
-from bson import ObjectId
-from fastapi import HTTPException, status
-from fastapi.responses import JSONResponse
+from fastapi import Path
+
 
 
 app = FastAPI(title="Personal Trainer Demo API", version="0.1.0")
@@ -19,6 +23,95 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+class EnsureUserRequest(BaseModel):
+    email: EmailStr
+    provider: str = "email"  # "email" | "google" | "apple"
+    provider_user_id: Optional[str] = None
+    display_name: Optional[str] = None
+    timezone: str = "America/Los_Angeles"
+    units: str = "imperial"
+
+@app.post("/users/ensure")
+async def ensure_user(payload: EnsureUserRequest):
+    """
+    Idempotent: create the user in Mongo if they don't exist yet; otherwise return existing.
+    Uses email as the primary lookup key (lowercased).
+    """
+    email = str(payload.email).lower()
+
+    # 1) Preferred path: use your schemas/repo functions if available
+    try:
+        from backend.app.database.schemas.users import (
+            get_user_by_email,
+            create_user,
+            UserCreate,
+            UserPublic,
+        )
+
+        existing = await get_user_by_email(email)
+        if existing:
+            return {"status": "success", "user": UserPublic.from_db(existing).model_dump()}
+
+        # Create with defaults that match your schema
+        new_user = await create_user(
+            UserCreate(
+                email=email,
+                display_name=payload.display_name,
+                auth={
+                    "provider": payload.provider,
+                    "provider_user_id": payload.provider_user_id,
+                },
+                profile={
+                    "units": payload.units,
+                    "timezone": payload.timezone,
+                },
+                preferences={},
+                status="active",
+                roles=["user"],
+            )
+        )
+
+        return {"status": "success", "user": UserPublic.from_db(new_user).model_dump()}
+
+    except Exception as schema_path_error:
+        # 2) Fallback path: write directly using your existing db handle (Motor)
+        print(f"[USERS ENSURE] schema path not used: {type(schema_path_error).__name__}: {schema_path_error}")
+
+        import os
+        from datetime import datetime, timezone
+
+        USERS_COLLECTION_NAME = os.getenv("MONGODB_USERS_COLLECTION", "users")
+        users_collection = db[USERS_COLLECTION_NAME] if hasattr(db, "__getitem__") else db.users
+
+        existing = await users_collection.find_one({"email": email})
+        if existing:
+            existing["_id"] = str(existing["_id"])
+            # Convert pointers if they exist
+            if "latest_survey_id" in existing and existing["latest_survey_id"] is not None:
+                existing["latest_survey_id"] = str(existing["latest_survey_id"])
+            if "active_plan_id" in existing and existing["active_plan_id"] is not None:
+                existing["active_plan_id"] = str(existing["active_plan_id"])
+            return {"status": "success", "user": existing}
+
+        now = datetime.now(timezone.utc)
+        doc = {
+            "email": email,
+            "display_name": payload.display_name,
+            "auth": {"provider": payload.provider, "provider_user_id": payload.provider_user_id},
+            "preferences": {},
+            "profile": {"units": payload.units, "timezone": payload.timezone},
+            "roles": ["user"],
+            "status": "active",
+            "created_at": now,
+            "updated_at": now,
+            "latest_survey_id": None,
+            "active_plan_id": None,
+        }
+
+        result = await users_collection.insert_one(doc)
+        doc["_id"] = str(result.inserted_id)
+        return {"status": "success", "user": doc}
 
 @app.get("/health")
 def health():
@@ -43,27 +136,151 @@ def create_workout(payload: WorkoutCreate):
 # ---------------------------------------------
 # New route from Luke (Survey submission)
 # ---------------------------------------------
+# @app.post("/survey")
+# async def receive_survey(raw: dict = Body(...)):
+#     """
+#     Receives survey data from Flutter and returns clean JSON.
+#     """
+#     print(f"[SURVEY DEBUG] raw body: {raw}")
+
+#     days_per_week = int(raw.get("days_per_week", 0))
+#     include_cardio = bool(raw.get("include_cardio", False))
+
+#     # Return plain dictionary, not stringified JSON
+#     payload = {
+#         "status": "success",
+#         "message": "Survey received",
+#         "data": {
+#             "days_per_week": days_per_week,
+#             "include_cardio": include_cardio
+#         }
+#     }
+
+#     return JSONResponse(content=payload)
+
+
+# ---------------------------------------------
+# New route from Jackson (Survey submission)
+# ---------------------------------------------
+# ---------------------------------------------
+# Survey route (store survey + assign plan)
+# ---------------------------------------------
 @app.post("/survey")
 async def receive_survey(raw: dict = Body(...)):
     """
-    Receives survey data from Flutter and returns clean JSON.
+    Stores a survey submission in user_surveys, updates users.latest_survey_id,
+    then assigns the correct workout template plan by creating a user_plans doc
+    and updating users.active_plan_id.
+
+    - Inserts a NEW survey doc every time (keeps history)
+    - Retakes naturally work because latest_survey_id is overwritten to newest
+    - Plan assignment is based ONLY on:
+        - workout_days_per_week
+        - include_cardio
     """
-    print(f"[SURVEY DEBUG] raw body: {raw}")
+    try:
+        # -------------------------
+        # Normalize keys (compat)
+        # -------------------------
+        user_id = raw.get("user_id")
 
-    days_per_week = int(raw.get("days_per_week", 0))
-    include_cardio = bool(raw.get("include_cardio", False))
+        name = raw.get("name")
+        experience_level = raw.get("experience_level") or raw.get("experienceLevel")
+        goal = raw.get("goal")
 
-    # Return plain dictionary, not stringified JSON
-    payload = {
-        "status": "success",
-        "message": "Survey received",
-        "data": {
-            "days_per_week": days_per_week,
-            "include_cardio": include_cardio
+        workout_duration_minutes = raw.get("workout_duration_minutes") or raw.get("workoutDurationMinutes")
+
+        workout_days_per_week = (
+            raw.get("workout_days_per_week")
+            or raw.get("workoutDaysPerWeek")
+            or raw.get("days_per_week")
+        )
+
+        include_cardio = raw.get("include_cardio")
+        if include_cardio is None:
+            include_cardio = raw.get("includeCardio")
+
+        version = raw.get("version", 1)
+        source = raw.get("source")  # optional
+
+        # -------------------------
+        # Basic validation
+        # -------------------------
+        if not user_id:
+            raise HTTPException(status_code=400, detail="user_id is required")
+        if not name:
+            raise HTTPException(status_code=400, detail="name is required")
+        if not experience_level:
+            raise HTTPException(status_code=400, detail="experience_level is required")
+        if not goal:
+            raise HTTPException(status_code=400, detail="goal is required")
+        if workout_duration_minutes is None:
+            raise HTTPException(status_code=400, detail="workout_duration_minutes is required")
+        if workout_days_per_week is None:
+            raise HTTPException(status_code=400, detail="workout_days_per_week is required")
+        if include_cardio is None:
+            raise HTTPException(status_code=400, detail="include_cardio is required")
+
+        # -------------------------
+        # Normalize types
+        # -------------------------
+        workout_duration_minutes = int(workout_duration_minutes)
+        workout_days_per_week = int(workout_days_per_week)
+        version = int(version)
+
+        if isinstance(include_cardio, str):
+            include_cardio = include_cardio.strip().lower() in ("1", "true", "yes", "y", "t")
+        else:
+            include_cardio = bool(include_cardio)
+
+        # -------------------------
+        # 1) Store survey (history)
+        # -------------------------
+        from backend.app.database.schemas.user_surveys import create_user_survey
+        from backend.app.database.schemas.user_surveys.user_survey_model import UserSurveyCreate
+
+        created_survey = await create_user_survey(
+            UserSurveyCreate(
+                user_id=user_id,
+                name=name,
+                experience_level=experience_level,
+                goal=goal,
+                workout_duration_minutes=workout_duration_minutes,
+                include_cardio=include_cardio,
+                workout_days_per_week=workout_days_per_week,
+                version=version,
+                source=source,
+            )
+        )
+
+        # -------------------------
+        # 2) Assign plan from latest survey
+        # -------------------------
+        from backend.app.services.plan_assignment import assign_plan_for_user_from_latest_survey
+
+        created_plan = await assign_plan_for_user_from_latest_survey(user_id=user_id)
+
+        # -------------------------
+        # Response
+        # -------------------------
+        return {
+            "status": "success",
+            "message": "Survey stored, latest_survey_id updated, and plan assigned",
+            "survey_id": str(created_survey.id),
+            "plan_id": str(created_plan.id),
+            "template_plan_id": created_plan.template_plan_id,
+            "active_plan_id": str(created_plan.id),
         }
-    }
 
-    return JSONResponse(content=payload)
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[SURVEY ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error storing survey / assigning plan: {e}",
+        )
+
 
 # ----------------------------------------------------
 # New route for Jackson’s MongoDB integration
@@ -167,6 +384,40 @@ async def generate_user_workout(user_data: dict = Body(...)):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error generating workout: {e}"
         )
+
+# ----------------------------------------------------
+# New route: Get one exercise by ID
+# ----------------------------------------------------
+@app.get("/exercises/{exercise_id}")
+async def get_exercise(exercise_id: str = Path(...)):
+    """
+    Fetch a single exercise from MongoDB by its ID.
+    Used by the Individual Exercise Screen in Flutter.
+    """
+    try:
+        doc = await db.exercises.find_one({"_id": ObjectId(exercise_id)})
+
+        if not doc:
+            raise HTTPException(status_code=404, detail="Exercise not found")
+
+        # Convert ObjectId to string
+        doc["_id"] = str(doc["_id"])
+
+        return {
+            "id": doc["_id"],
+            "name": doc.get("name", ""),
+            "description": doc.get("instructions", ""),   
+            "thumbnail_url": doc.get("thumbnail_url") or doc.get("thumbnail"),
+}
+
+
+    except Exception as e:
+        print(f"[EXERCISE FETCH ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching exercise: {e}"
+        )
+
     
 # =============================================================================
 # Skip Workout Route

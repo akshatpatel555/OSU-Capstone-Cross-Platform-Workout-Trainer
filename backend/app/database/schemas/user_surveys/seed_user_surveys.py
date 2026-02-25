@@ -1,3 +1,5 @@
+# backend/app/database/schemas/user_surveys/seed_user_surveys.py
+
 """
 Seed script for the `user_surveys` collection.
 

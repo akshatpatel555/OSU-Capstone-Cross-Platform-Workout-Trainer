@@ -1,3 +1,5 @@
+# backend/app/database/schemas/users/user_model.py
+
 """
 user_model.py
 
@@ -265,7 +267,7 @@ class UserBase(BaseModel):
         Returns:
             EmailStr: Lowercased email.
         """
-        return EmailStr(str(value).lower())
+        return str(value).lower()
 
     auth: AuthInfo = Field(default_factory=AuthInfo)
     profile: UserProfile = Field(default_factory=UserProfile)

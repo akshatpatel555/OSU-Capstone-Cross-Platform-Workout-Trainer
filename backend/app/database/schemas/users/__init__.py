@@ -1,3 +1,5 @@
+# backend/app/database/schemas/users/__init__.py
+
 # Models
 from .user_model import (
     PyObjectId,
