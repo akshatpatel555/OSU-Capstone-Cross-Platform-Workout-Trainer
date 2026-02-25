@@ -358,27 +358,35 @@ async def get_all_surveys():
 async def generate_user_workout(user_data: dict = Body(...)):
     # Debug logging to see what the frontend is sending
     print(f"[WORKOUT GENERATE] user_data: {user_data}")
-    
+
     try:
         # Extract user_id from request, fall back to test_user if not provided
         user_id = user_data.get("user_id", "test_user")
-        
+
+        # Optional override — lets the client regenerate the same program day
+        # (e.g. regenerate current workout) without advancing the counter.
+        workout_count_override = user_data.get("workout_count_override")
+
         # Call the generator module - this is where the magic happens
         # The generator determines workout type based on program_id and workout count,
         # then creates exercises based on experience level and goals
-        result = generate_workout(user_id=user_id, user_data=user_data)
-        
+        result = generate_workout(
+            user_id=user_id,
+            user_data=user_data,
+            workout_count_override=workout_count_override,
+        )
+
         # Return standardized success response
         return {
             "status": "success",
             "message": "Workout generated",
             "workout": result
         }
-        
+
     except Exception as e:
         # Log the full error for debugging
         print(f"[WORKOUT GENERATE ERROR] {type(e).__name__}: {e}")
-        
+
         # Return 500 error with details (in production you'd want to hide internal errors)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -406,10 +414,9 @@ async def get_exercise(exercise_id: str = Path(...)):
         return {
             "id": doc["_id"],
             "name": doc.get("name", ""),
-            "description": doc.get("instructions", ""),   
+            "description": doc.get("instructions", ""),
             "thumbnail_url": doc.get("thumbnail_url") or doc.get("thumbnail"),
-}
-
+        }
 
     except Exception as e:
         print(f"[EXERCISE FETCH ERROR] {type(e).__name__}: {e}")
@@ -418,7 +425,7 @@ async def get_exercise(exercise_id: str = Path(...)):
             detail=f"Error fetching exercise: {e}"
         )
 
-    
+
 # =============================================================================
 # Skip Workout Route
 # =============================================================================
@@ -428,24 +435,30 @@ async def get_exercise(exercise_id: str = Path(...)):
 @app.post("/workout/skip")
 async def skip_user_workout(data: dict = Body(...)):
     print(f"[WORKOUT SKIP] data: {data}")
-    
+
     try:
         user_id = data.get("user_id")
         current_day = data.get("current_day", 1)
-        
+
         if not user_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="user_id is required"
             )
-        
+
         from .generator.generator import WorkoutGenerator
-        
+
         generator = WorkoutGenerator(user_id)
-        result = generator.generate_workout(workout_count_override=current_day)
-        
+
+        # Pass the full request data so the generator loads duration and other
+        # preferences from MongoDB rather than falling back to defaults.
+        result = generator.generate_workout(
+            user_data=data,
+            workout_count_override=current_day,
+        )
+
         return {
-            "status": "success", 
+            "status": "success",
             "message": "Skipped to next workout",
             "workout": {
                 "workout": result.workout.to_dict(),
@@ -454,7 +467,7 @@ async def skip_user_workout(data: dict = Body(...)):
                 "skip_preview": result.next_workout_type.value if result.next_workout_type else None,
             }
         }
-        
+
     except Exception as e:
         print(f"[WORKOUT SKIP ERROR] {type(e).__name__}: {e}")
         raise HTTPException(

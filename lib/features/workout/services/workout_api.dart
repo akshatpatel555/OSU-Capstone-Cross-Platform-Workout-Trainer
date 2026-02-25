@@ -1,27 +1,39 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:personal_trainer_app/features/shared/config/api_config.dart'; 
+import 'package:personal_trainer_app/features/shared/config/api_config.dart';
 
 /// Service class for communicating with the Python FastAPI backend.
 /// Handles all HTTP requests related to workout generation.
 class WorkoutApiService {
   /// Generate a workout based on user data.
-  /// 
+  ///
   /// [userData] should contain:
   /// - user_id, name, experience_level, goals, workout_location,
   /// - duration, cardio_preference, days_per_week, program_id
-  /// 
+  ///
+  /// [workoutCountOverride] forces the generator to a specific position in the
+  /// program — pass the current program_day - 1 to regenerate the same workout.
+  ///
   /// Returns the generated workout data as a Map, or null on failure.
-  static Future<Map<String, dynamic>?> generateWorkout(Map<String, dynamic> userData) async {
+  static Future<Map<String, dynamic>?> generateWorkout(
+    Map<String, dynamic> userData, {
+    int? workoutCountOverride,
+  }) async {
     final url = Uri.parse('$kBaseUrl/workout/generate');
-    
+
+    final body = {
+      ...userData,
+      if (workoutCountOverride != null)
+        'workout_count_override': workoutCountOverride,
+    };
+
     try {
       final response = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(userData),
+        body: jsonEncode(body),
       );
-      
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         print('[API] Workout generated successfully');
@@ -35,11 +47,11 @@ class WorkoutApiService {
       return null;
     }
   }
-  
+
   /// Check if the backend is reachable.
   static Future<bool> healthCheck() async {
     final url = Uri.parse('$kBaseUrl/health');
-    
+
     try {
       final response = await http.get(url);
       return response.statusCode == 200;
@@ -49,13 +61,21 @@ class WorkoutApiService {
     }
   }
 
-   static Future<Map<String, dynamic>?> skipWorkout(String userId, int currentDay) async {
+  /// Skip the current workout and generate the next one.
+  ///
+  /// [userData] must contain at minimum { "user_id": "..." } — passing the
+  /// full map ensures the backend picks up duration and other preferences.
+  /// [currentDay] is the 1-indexed program_day of the workout being skipped.
+  static Future<Map<String, dynamic>?> skipWorkout(
+    Map<String, dynamic> userData,
+    int currentDay,
+  ) async {
     try {
       final response = await http.post(
         Uri.parse('$kBaseUrl/workout/skip'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
-          'user_id': userId,
+          ...userData,
           'current_day': currentDay,
         }),
       );

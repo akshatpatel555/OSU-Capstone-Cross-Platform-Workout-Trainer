@@ -93,7 +93,7 @@ class WorkoutGenerator:
             GeneratedWorkout containing the workout and metadata
         """
         # Load from database or use provided data
-        if user_data and len(user_data) > 1:
+        if user_data and "workout_duration_minutes" in user_data:
             # Full test data provided - use it directly
             self._user_data = UserData(
                 user_id=user_data.get("user_id", self.user_id),
@@ -182,7 +182,16 @@ class WorkoutGenerator:
         return get_next_workout_type(self._user_data.program_id, next_day)
 
 
-def generate_workout(user_id: str, user_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def generate_workout(
+    user_id: str,
+    user_data: Optional[Dict[str, Any]] = None,
+    workout_count_override: Optional[int] = None,
+) -> Dict[str, Any]:
+    generator = WorkoutGenerator(user_id)
+    result = generator.generate_workout(
+        user_data,
+        workout_count_override=workout_count_override,
+    )
     """
     Convenience function to generate a workout.
     

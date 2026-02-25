@@ -4,6 +4,7 @@ import 'package:personal_trainer_app/features/workout/services/workout_api.dart'
 import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
 import 'package:personal_trainer_app/features/workout/models/workout_state_models.dart';
 import 'package:personal_trainer_app/features/shared/widgets/exercise_card.dart';
+import 'package:personal_trainer_app/features/shared/services/current_user_provider.dart';
 
 class WorkoutPage extends StatefulWidget {
   const WorkoutPage({super.key});
@@ -15,10 +16,6 @@ class WorkoutPage extends StatefulWidget {
 class _WorkoutPageState extends State<WorkoutPage> {
   bool _isLoading = false;
   late final PageController _pageController;
-
-  final Map<String, dynamic> testUserData = {
-    "user_id": "697a88311c0134d52db51bfa",
-  };
 
   @override
   void initState() {
@@ -33,15 +30,43 @@ class _WorkoutPageState extends State<WorkoutPage> {
     super.dispose();
   }
 
+  Map<String, dynamic> _buildUserData() {
+    final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
+    return {'user_id': mongoUserId};
+  }
+
   Future<void> _generateWorkout() async {
     setState(() => _isLoading = true);
 
-    final result = await WorkoutApiService.generateWorkout(testUserData);
+    final result = await WorkoutApiService.generateWorkout(_buildUserData());
 
     if (!mounted) return;
 
     if (result != null && result['status'] == 'success') {
       context.read<WorkoutProvider>().setWorkout(result['workout']);
+    }
+
+    setState(() => _isLoading = false);
+  }
+
+  /// Regenerates the current workout type by passing the current program day
+  /// back as an override — push stays push, pull stays pull, etc.
+  Future<void> _regenerateWorkout() async {
+    setState(() => _isLoading = true);
+
+    final provider = context.read<WorkoutProvider>();
+    // programDay is 1-indexed; subtract 1 to land on the same program position.
+    final currentDay = (provider.activeWorkout?.programDay ?? 1) - 1;
+
+    final result = await WorkoutApiService.generateWorkout(
+      _buildUserData(),
+      workoutCountOverride: currentDay,
+    );
+
+    if (!mounted) return;
+
+    if (result != null && result['status'] == 'success') {
+      provider.setWorkout(result['workout']);
     }
 
     setState(() => _isLoading = false);
@@ -54,7 +79,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final currentDay = provider.activeWorkout?.programDay ?? 1;
 
     final result = await WorkoutApiService.skipWorkout(
-      testUserData['user_id'],
+      _buildUserData(),
       currentDay,
     );
 
@@ -216,7 +241,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
               ),
               const SizedBox(width: 12),
               TextButton(
-                onPressed: _isLoading ? null : _generateWorkout,
+                onPressed: _isLoading ? null : _regenerateWorkout,
                 child: const Text("Regenerate"),
               ),
             ],
