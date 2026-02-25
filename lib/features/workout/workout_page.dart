@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_api.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
+import 'package:personal_trainer_app/features/workout/models/workout_state_models.dart';
 import 'package:personal_trainer_app/features/shared/widgets/exercise_card.dart';
 
 class WorkoutPage extends StatefulWidget {
@@ -12,10 +13,8 @@ class WorkoutPage extends StatefulWidget {
 }
 
 class _WorkoutPageState extends State<WorkoutPage> {
-  bool _isWorkoutActive = false;
   bool _isLoading = false;
   late final PageController _pageController;
-  int _currentPageIndex = 0;
 
   final Map<String, dynamic> testUserData = {
     "user_id": "697a88311c0134d52db51bfa",
@@ -24,7 +23,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(initialPage: 0);
+    final savedIndex = context.read<WorkoutProvider>().currentExerciseIndex;
+    _pageController = PageController(initialPage: savedIndex);
   }
 
   @override
@@ -50,9 +50,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Future<void> _skipWorkout() async {
     setState(() => _isLoading = true);
 
-    final workoutProvider = context.read<WorkoutProvider>();
-    final currentData = workoutProvider.currentWorkout;
-    final currentDay = currentData?['program_day'] ?? 1;
+    final provider = context.read<WorkoutProvider>();
+    final currentDay = provider.activeWorkout?.programDay ?? 1;
 
     final result = await WorkoutApiService.skipWorkout(
       testUserData['user_id'],
@@ -62,35 +61,29 @@ class _WorkoutPageState extends State<WorkoutPage> {
     if (!mounted) return;
 
     if (result != null && result['status'] == 'success') {
-      context.read<WorkoutProvider>().setWorkout(result['workout']);
+      provider.setWorkout(result['workout']);
     }
 
     setState(() => _isLoading = false);
   }
 
   void _startWorkout() {
-    setState(() {
-      _isWorkoutActive = true;
-      _currentPageIndex = 0;
-    });
+    context.read<WorkoutProvider>().startWorkout();
     if (_pageController.hasClients) {
       _pageController.jumpToPage(0);
     }
   }
 
   void _finishWorkout() {
-    setState(() {
-      _isWorkoutActive = false;
-      _currentPageIndex = 0;
-    });
+    context.read<WorkoutProvider>().finishWorkout();
   }
 
   @override
   Widget build(BuildContext context) {
-    final workoutProvider = context.watch<WorkoutProvider>();
-    final data = workoutProvider.currentWorkout;
+    final provider = context.watch<WorkoutProvider>();
+    final active = provider.activeWorkout;
 
-    if (data == null) {
+    if (active == null) {
       return Scaffold(
         appBar: AppBar(title: const Text("Workout Starter")),
         body: Center(
@@ -120,27 +113,29 @@ class _WorkoutPageState extends State<WorkoutPage> {
       );
     }
 
-    final workout = (data['workout'] as Map?)?.cast<String, dynamic>() ?? {};
-    final exercises = (workout['exercises'] as List?)?.cast<dynamic>() ?? [];
+    final isWorkoutActive = active.status == WorkoutStatus.inProgress;
+    final exercises = active.exercises;
+    final currentIndex = active.currentExerciseIndex;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _isWorkoutActive
-              ? "Exercise ${_currentPageIndex + 1} of ${exercises.length}"
+          isWorkoutActive
+              ? "Exercise ${currentIndex + 1} of ${exercises.length}"
               : "Workout Ready",
         ),
         backgroundColor: const Color.fromARGB(255, 52, 151, 61),
         foregroundColor: Colors.white,
       ),
-      body: _isWorkoutActive
-          ? _buildPagedTrackingView(exercises)
-          : _buildStartView(workout),
+      body: isWorkoutActive
+          ? _buildPagedTrackingView(exercises, currentIndex)
+          : _buildStartView(active),
     );
   }
 
-  Widget _buildStartView(Map<String, dynamic> workout) {
-    final exercises = (workout['exercises'] as List?)?.cast<dynamic>() ?? [];
+  Widget _buildStartView(ActiveWorkout active) {
+    final exercises = active.exercises;
+    final meta = active.workoutMeta;
 
     return Center(
       child: Column(
@@ -149,11 +144,11 @@ class _WorkoutPageState extends State<WorkoutPage> {
           const Icon(Icons.fitness_center, size: 100, color: Colors.blueAccent),
           const SizedBox(height: 20),
           Text(
-            workout['workout_type']?.toString().toUpperCase() ?? "WORKOUT",
+            meta['workout_type']?.toString().toUpperCase() ?? "WORKOUT",
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           Text(
-            "${workout['duration']} min | ${exercises.length} Exercises",
+            "${meta['duration']} min | ${exercises.length} Exercises",
             style: const TextStyle(color: Colors.grey),
           ),
           const SizedBox(height: 16),
@@ -175,21 +170,19 @@ class _WorkoutPageState extends State<WorkoutPage> {
                       child: ListView.builder(
                         itemCount: exercises.length,
                         itemBuilder: (context, index) {
-                          final exercise =
-                              exercises[index] as Map<String, dynamic>;
-                          final name =
-                              exercise['name']?.toString() ?? 'Unknown';
-                          final thumb = (exercise['thumbnail_url'] ??
-                                  exercise['thumbnailUrl'] ??
-                                  exercise['thumbnail'] ??
+                          final exercise = exercises[index];
+                          final thumb = (exercise.data['thumbnail_url'] ??
+                                  exercise.data['thumbnailUrl'] ??
+                                  exercise.data['thumbnail'] ??
                                   '')
                               .toString()
                               .trim();
 
                           return ExerciseCard(
-                            title: "${index + 1}. $name",
+                            title: "${index + 1}. ${exercise.name}",
                             thumbnailUrl: thumb.isEmpty ? null : thumb,
-                            onTap: () => debugPrint('Tapped exercise: $name'),
+                            onTap: () =>
+                                debugPrint('Tapped exercise: ${exercise.name}'),
                           );
                         },
                       ),
@@ -233,13 +226,12 @@ class _WorkoutPageState extends State<WorkoutPage> {
     );
   }
 
-  Widget _buildPagedTrackingView(List<dynamic> exercises) {
+  Widget _buildPagedTrackingView(
+      List<ExerciseState> exercises, int currentIndex) {
     return Column(
       children: [
         LinearProgressIndicator(
-          value: exercises.isEmpty
-              ? 0
-              : (_currentPageIndex + 1) / exercises.length,
+          value: exercises.isEmpty ? 0 : (currentIndex + 1) / exercises.length,
           backgroundColor: Colors.grey[300],
           color: Colors.blueAccent,
           minHeight: 8,
@@ -248,27 +240,26 @@ class _WorkoutPageState extends State<WorkoutPage> {
           child: PageView.builder(
             controller: _pageController,
             physics: const NeverScrollableScrollPhysics(),
-            onPageChanged: (index) => setState(() => _currentPageIndex = index),
+            onPageChanged: (index) =>
+                context.read<WorkoutProvider>().setCurrentExercise(index),
             itemCount: exercises.length,
             itemBuilder: (context, index) =>
-                _buildExercisePage(exercises, index),
+                _buildExercisePage(exercises[index], index),
           ),
         ),
-        _buildNavigationButtons(exercises),
+        _buildNavigationButtons(exercises, currentIndex),
       ],
     );
   }
 
-  Widget _buildExercisePage(List<dynamic> exercises, int index) {
-    final exercise = (exercises[index] as Map).cast<String, dynamic>();
-
+  Widget _buildExercisePage(ExerciseState exercise, int exerciseIndex) {
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            exercise['category']?.toString().toUpperCase() ?? "EXERCISE",
+            exercise.category.toUpperCase(),
             style: const TextStyle(
               color: Colors.blueAccent,
               fontWeight: FontWeight.bold,
@@ -276,7 +267,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
             ),
           ),
           Text(
-            exercise['name']?.toString() ?? "Unknown",
+            exercise.name,
             style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 30),
@@ -284,7 +275,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
           Expanded(
             child: ListView(
               children: [
-                ...List.generate(3, (setIndex) => _buildSetRow(setIndex + 1)),
+                ...List.generate(
+                    exercise.sets.length,
+                    (setIndex) => _buildSetRow(exerciseIndex, setIndex)),
               ],
             ),
           ),
@@ -293,8 +286,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
     );
   }
 
-  Widget _buildNavigationButtons(List<dynamic> exercises) {
-    final bool isLastPage = _currentPageIndex == exercises.length - 1;
+  Widget _buildNavigationButtons(
+      List<ExerciseState> exercises, int currentIndex) {
+    final bool isLastPage = currentIndex == exercises.length - 1;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -303,7 +297,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
         children: [
           Row(
             children: [
-              if (_currentPageIndex > 0)
+              if (currentIndex > 0)
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => _pageController.previousPage(
@@ -351,34 +345,29 @@ class _WorkoutPageState extends State<WorkoutPage> {
       child: Row(
         children: [
           Expanded(
-            flex: 1,
-            child: Text(
-              "SET",
-              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-            ),
-          ),
+              flex: 1,
+              child: Text("SET",
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold, color: Colors.grey))),
           Expanded(
-            flex: 2,
-            child: Text(
-              "WEIGHT",
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-            ),
-          ),
+              flex: 2,
+              child: Text("WEIGHT",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold, color: Colors.grey))),
           Expanded(
-            flex: 2,
-            child: Text(
-              "REPS",
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-            ),
-          ),
+              flex: 2,
+              child: Text("REPS",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold, color: Colors.grey))),
         ],
       ),
     );
   }
 
-  Widget _buildSetRow(int setNum) {
+  Widget _buildSetRow(int exerciseIndex, int setIndex) {
+    final setNum = setIndex + 1;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
@@ -388,10 +377,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
             child: CircleAvatar(
               radius: 15,
               backgroundColor: Colors.blueAccent.withOpacity(0.1),
-              child: Text(
-                "$setNum",
-                style: const TextStyle(fontSize: 12),
-              ),
+              child: Text("$setNum", style: const TextStyle(fontSize: 12)),
             ),
           ),
           const SizedBox(width: 10),
