@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:personal_trainer_app/features/shared/services/workout_api.dart';
-import 'package:personal_trainer_app/features/shared/services/workout_provider.dart';
+import 'package:personal_trainer_app/features/workout/services/workout_api.dart';
+import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
 
 class WorkoutPage extends StatefulWidget {
   const WorkoutPage({super.key});

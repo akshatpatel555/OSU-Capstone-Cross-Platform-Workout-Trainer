@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'app/app.dart';
-import 'package:personal_trainer_app/features/shared/services/workout_provider.dart';
+import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

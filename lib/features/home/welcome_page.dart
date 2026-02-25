@@ -3,8 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:personal_trainer_app/features/shared/widgets/color_card.dart';
-import 'package:personal_trainer_app/features/shared/services/workout_api.dart';
-import 'package:personal_trainer_app/features/shared/services/workout_provider.dart';
+import 'package:personal_trainer_app/features/workout/services/workout_api.dart';
+import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
 import '../home/home_shell.dart';
 
 class WelcomePage extends StatefulWidget {
