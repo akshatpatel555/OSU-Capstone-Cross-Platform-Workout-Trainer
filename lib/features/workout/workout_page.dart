@@ -176,12 +176,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                         itemCount: exercises.length,
                         itemBuilder: (context, index) {
                           final exercise =
-<<<<<<< HEAD
                               exercises[index] as Map<String, dynamic>;
-=======
-                              (exercises[index] as Map).cast<String, dynamic>();
-
->>>>>>> 53121d3 (fix: remove stale TODO, fix exercise map cast)
                           final name =
                               exercise['name']?.toString() ?? 'Unknown';
                           final thumb = (exercise['thumbnail_url'] ??

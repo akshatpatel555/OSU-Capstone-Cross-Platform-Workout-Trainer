@@ -18,3 +18,4 @@ class WorkoutProvider extends ChangeNotifier {
     notifyListeners();
   }
 }
+
