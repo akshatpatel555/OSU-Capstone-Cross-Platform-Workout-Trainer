@@ -1,3 +1,4 @@
+# backend/app/database/schemas/exercises/cardio.py
 """
 Cardio exercise schema.
 """

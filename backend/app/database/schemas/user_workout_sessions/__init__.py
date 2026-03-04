@@ -1,3 +1,4 @@
+# backend/app/database/schemas/user_workout_sessions/__init__.py
 """
 User workout sessions schema package.
 

@@ -1,3 +1,4 @@
+# backend/app/database/schemas/exercises/hamstrings.py
 """
 Hamstrings exercise schema.
 """

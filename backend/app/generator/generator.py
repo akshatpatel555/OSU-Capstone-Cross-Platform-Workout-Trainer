@@ -1,3 +1,4 @@
+# backend/app/generator/generator.py
 """
 Main workout generation module.
 

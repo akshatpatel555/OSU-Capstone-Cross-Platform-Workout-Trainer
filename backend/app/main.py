@@ -1,14 +1,22 @@
 # backend/app/main.py
-from typing import Optional
+from typing import Any, Dict, Optional, List
 from fastapi import FastAPI, HTTPException, status, Body
 from fastapi.middleware.cors import CORSMiddleware
 from bson import ObjectId
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
+from datetime import datetime, timezone
 from backend.database import db
 from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
 from .data import list_workouts, add_workout
 from .generator.generator import generate_workout
+
+import os
+from backend.app.database.client import get_db
+from backend.app.database.schemas.users.users_collection import convert_to_object_id
+USERS_COLLECTION_NAME = os.getenv("MONGODB_USERS_COLLECTION", "users")
+
+
 
 app = FastAPI(title="Personal Trainer Demo API", version="0.1.0")
 
@@ -423,4 +431,87 @@ async def skip_user_workout(data: dict = Body(...)):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error skipping workout: {e}"
+        )
+
+class CompleteWorkoutRequest(BaseModel):
+    user_id: str
+    workout: Dict[str, Any]
+
+@app.post("/workout/complete")
+async def complete_user_workout(payload: CompleteWorkoutRequest):
+    """
+    Stores a completed workout in MongoDB `user_workout_sessions`, attached to the correct user.
+
+    NOTE: UI currently does not persist per-set weight/reps yet, storing exercises with empty sets [].
+    Once captured sets in the UI, they can be sent here and store real sets.
+    """
+    try:
+        user_id = payload.user_id
+        workout_wrapper = payload.workout or {}
+        workout = workout_wrapper.get("workout") or {}
+
+        workout_type = workout.get("workout_type")
+        duration = workout.get("duration")
+        exercises = workout.get("exercises") or []
+
+        if not user_id:
+            raise HTTPException(status_code=400, detail="user_id is required")
+        if not workout_type:
+            raise HTTPException(status_code=400, detail="workout.workout_type is required")
+        if duration is None:
+            raise HTTPException(status_code=400, detail="workout.duration is required")
+
+        plan_instance_id: Optional[str] = None
+        try:
+
+
+            users = get_db()[USERS_COLLECTION_NAME]
+            user_doc = await users.find_one({"_id": convert_to_object_id(user_id)}, {"active_plan_id": 1})
+            if user_doc and user_doc.get("active_plan_id"):
+                plan_instance_id = str(user_doc["active_plan_id"])
+        except Exception as plan_lookup_err:
+            # Non-fatal: store session without plan_instance_id
+            print(f"[WORKOUT COMPLETE] plan lookup skipped: {type(plan_lookup_err).__name__}: {plan_lookup_err}")
+
+        session_exercises: List[Dict[str, Any]] = []
+        for ex in exercises:
+            if isinstance(ex, dict):
+                ex_id = ex.get("exercise_id")
+                if ex_id:
+                    session_exercises.append({"exercise_id": ex_id, "sets": []})
+
+        workout_label = str(workout_type).replace("_", " ").title()
+
+        from backend.app.database.schemas.user_workout_sessions import create_user_workout_session
+        from backend.app.database.schemas.user_workout_sessions.user_workout_session_model import (
+            UserWorkoutSessionCreate,
+        )
+
+        created = await create_user_workout_session(
+            UserWorkoutSessionCreate(
+                user_id=user_id,
+                plan_instance_id=plan_instance_id,
+                date=datetime.now(timezone.utc),
+                workout_key=str(workout_type),
+                workout_label=workout_label,
+                duration_minutes=int(duration),
+                exercises=session_exercises,
+                notes=None,
+                totals=None,
+            )
+        )
+
+        return {
+            "status": "success",
+            "message": "Workout session stored",
+            "session_id": str(created.id),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[WORKOUT COMPLETE ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error storing workout session: {e}",
         )

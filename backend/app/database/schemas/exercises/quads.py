@@ -1,3 +1,4 @@
+# backend/app/database/schemas/exercises/quads.py
 """
 Quad exercise schema.
 """

@@ -1,3 +1,4 @@
+# backend/app/generator/workout.py
 """
 Workout classes for generating structured workout sessions.
 

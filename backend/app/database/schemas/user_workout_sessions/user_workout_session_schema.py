@@ -1,3 +1,4 @@
+# backend/app/database/schemas/user_workout_sessions/user_workout_session_schema.py
 """
 user_workout_session_schema.py
 

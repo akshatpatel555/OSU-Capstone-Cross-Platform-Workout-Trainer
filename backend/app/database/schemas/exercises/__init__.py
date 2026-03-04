@@ -1,3 +1,4 @@
+# backend/app/database/schemas/exercises/__init__.py
 """
 Exercise aggregator
 """

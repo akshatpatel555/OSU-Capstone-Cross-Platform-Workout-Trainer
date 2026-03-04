@@ -1,3 +1,4 @@
+# backend/app/generator/database.py
 """
 Database interface for workout generation.
 

@@ -1,3 +1,4 @@
+# backend/app/database/schemas/exercises/chest.py
 """
 Chest exercise schema.
 """

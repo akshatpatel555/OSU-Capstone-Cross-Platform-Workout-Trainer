@@ -1,3 +1,4 @@
+# backend/app/generator/exercise.py
 """
 Exercise class for individual exercises within a workout.
 

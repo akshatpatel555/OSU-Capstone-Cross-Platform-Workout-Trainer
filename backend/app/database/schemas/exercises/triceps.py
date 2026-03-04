@@ -1,3 +1,4 @@
+# backend/app/database/schemas/exercises/triceps.py
 """
 Triceps exercise schema.
 """

@@ -1,3 +1,4 @@
+// lib/features/shared/services/workout_provider.dart
 import 'package:flutter/foundation.dart';
 
 class WorkoutProvider extends ChangeNotifier {

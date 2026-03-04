@@ -1,3 +1,4 @@
+# backend/app/database/schemas/exercises/biceps.py
 """
 Bicep exercise schemas.
 """

@@ -1,7 +1,9 @@
+// lib/features/workout/workout_page.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:personal_trainer_app/features/shared/services/workout_api.dart';
 import 'package:personal_trainer_app/features/shared/services/workout_provider.dart';
+import 'package:personal_trainer_app/features/shared/services/current_user_provider.dart';
 
 class WorkoutPage extends StatefulWidget {
   const WorkoutPage({super.key});
@@ -32,9 +34,30 @@ class _WorkoutPageState extends State<WorkoutPage> {
     super.dispose();
   }
 
+  // Future<void> _generateWorkout() async {
+  //   setState(() => _isLoading = true);
+  //   final result = await WorkoutApiService.generateWorkout(testUserData);
+
+  //   if (result != null && result['status'] == 'success') {
+  //     if (mounted) {
+  //       context.read<WorkoutProvider>().setWorkout(result['workout']);
+  //     }
+  //   }
+  //   setState(() => _isLoading = false);
+  // }
   Future<void> _generateWorkout() async {
     setState(() => _isLoading = true);
-    final result = await WorkoutApiService.generateWorkout(testUserData);
+
+    // use provider mongo user id instead of testUserData
+    final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
+    if (mongoUserId == null || mongoUserId.isEmpty) {
+      setState(() => _isLoading = false);
+      return;
+    }
+
+    final result = await WorkoutApiService.generateWorkout({
+      "user_id": mongoUserId,
+    });
 
     if (result != null && result['status'] == 'success') {
       if (mounted) {
@@ -71,6 +94,14 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Future<void> _skipWorkout() async {
     setState(() => _isLoading = true);
 
+    // part of sotring workouts
+    // use provider mongo user id instead of testUserData
+    final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
+    if (mongoUserId == null || mongoUserId.isEmpty) {
+      setState(() => _isLoading = false);
+      return;
+    }
+
     // Get current program day from the workout data
     final workoutProvider = context.read<WorkoutProvider>();
     final currentData = workoutProvider.currentWorkout;
@@ -78,7 +109,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
     // Call skip endpoint with current day
     final result = await WorkoutApiService.skipWorkout(
-      testUserData['user_id'],
+      mongoUserId,
+      // testUserData['user_id'],
       currentDay,
     );
 
@@ -89,6 +121,34 @@ class _WorkoutPageState extends State<WorkoutPage> {
     }
     
     setState(() => _isLoading = false);
+  }
+
+  // for sotring completed workouts
+  Future<void> _completeAndFinishWorkout() async {
+    setState(() => _isLoading = true);
+
+    try {
+      final workoutProvider = context.read<WorkoutProvider>();
+      final payload = workoutProvider.currentWorkout;
+
+      // use provider mongo user id instead of testUserData
+      final userId = context.read<CurrentUserProvider>().mongoUserId;
+      if (userId == null || userId.isEmpty || payload == null) {
+        setState(() => _isLoading = false);
+        _finishWorkout();
+        return;
+      }
+
+      await WorkoutApiService.completeWorkout(
+        userId: userId,
+        workoutPayload: payload,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        _finishWorkout();
+      }
+    }
   }
 
   @override
@@ -250,7 +310,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(exercise['category']?.toString().toUpperCase() ?? "EXERCISE", 
-               style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
+              style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
           Text(exercise['name'] ?? "Unknown", style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
           const SizedBox(height: 30),
           _buildSetHeader(),
@@ -266,57 +326,112 @@ class _WorkoutPageState extends State<WorkoutPage> {
     );
   }
 
+//   Widget _buildNavigationButtons(List<dynamic> exercises) {
+//   final bool isLastPage = _currentPageIndex == exercises.length - 1;
+
+//   return Container(
+//     padding: const EdgeInsets.all(20),
+//     child: Column(
+//       mainAxisSize: MainAxisSize.min,
+//       children: [
+//         Row(
+//           children: [
+//             if (_currentPageIndex > 0)
+//               Expanded(
+//                 child: OutlinedButton(
+//                   onPressed: () => _pageController.previousPage(
+//                     duration: const Duration(milliseconds: 300),
+//                     curve: Curves.easeInOut,
+//                   ),
+//                   child: const Text("BACK"),
+//                 ),
+//               )
+//             else
+//               const Spacer(),
+//             const SizedBox(width: 20),
+//             Expanded(
+//               flex: 2,
+//               child: ElevatedButton(
+//                 style: ElevatedButton.styleFrom(
+//                   backgroundColor: isLastPage ? Colors.green : Colors.blueAccent,
+//                   foregroundColor: Colors.white,
+//                 ),
+//                 onPressed: () {
+//                   if (isLastPage) {
+//                     _completeAndFinishWorkout();
+//                     // _finishWorkout();
+//                   } else {
+//                     _pageController.nextPage(
+//                       duration: const Duration(milliseconds: 300),
+//                       curve: Curves.easeInOut,
+//                     );
+//                   }
+//                 },
+//                 child: Text(isLastPage ? "FINISH WORKOUT" : "NEXT EXERCISE"),
+//               ),
+//             ),
+//           ],
+//         ),
+//         const SizedBox(height: 12),
+//       ],
+//     ),
+//   );
+// }
+
   Widget _buildNavigationButtons(List<dynamic> exercises) {
-  final bool isLastPage = _currentPageIndex == exercises.length - 1;
+    final bool isLastPage = _currentPageIndex == exercises.length - 1;
 
-  return Container(
-    padding: const EdgeInsets.all(20),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            if (_currentPageIndex > 0)
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _pageController.previousPage(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOut,
+    return Container(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              if (_currentPageIndex > 0)
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _isLoading // block taps while saving
+                        ? null
+                        : () => _pageController.previousPage(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOut,
+                            ),
+                    child: const Text("BACK"),
                   ),
-                  child: const Text("BACK"),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 20),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isLastPage ? Colors.green : Colors.blueAccent,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _isLoading // disable + prevent double submit
+                      ? null
+                      : () async { // make async and await
+                          if (isLastPage) {
+                            await _completeAndFinishWorkout(); // await
+                          } else {
+                            await _pageController.nextPage( // keep consistent async
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOut,
+                            );
+                          }
+                        },
+                  child: Text(isLastPage ? "FINISH WORKOUT" : "NEXT EXERCISE"),
                 ),
-              )
-            else
-              const Spacer(),
-            const SizedBox(width: 20),
-            Expanded(
-              flex: 2,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isLastPage ? Colors.green : Colors.blueAccent,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: () {
-                  if (isLastPage) {
-                    _finishWorkout();
-                  } else {
-                    _pageController.nextPage(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
-                    );
-                  }
-                },
-                child: Text(isLastPage ? "FINISH WORKOUT" : "NEXT EXERCISE"),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-      ],
-    ),
-  );
-}
-
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
 
   Widget _buildSetHeader() {
     return const Padding(
