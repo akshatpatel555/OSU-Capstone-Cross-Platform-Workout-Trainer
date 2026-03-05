@@ -1,3 +1,4 @@
+// lib/features/workout/workout_page.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_api.dart';
@@ -99,9 +100,65 @@ class _WorkoutPageState extends State<WorkoutPage> {
     }
   }
 
-  void _finishWorkout() {
-    context.read<WorkoutProvider>().finishWorkout();
+  Map<String, dynamic>? _buildCompletionPayload() {
+    final provider = context.read<WorkoutProvider>();
+    final active = provider.activeWorkout;
+    if (active == null) return null;
+
+    // Build "logged_exercises" from your UI state model (even if weight/reps are null today).
+    final loggedExercises = active.exercises.map((ex) {
+      final exId = (ex.data['exercise_id'] ?? ex.data['id'])?.toString();
+      return {
+        'exercise_id': exId,
+        'name': ex.name,
+        'sets': ex.sets.map((s) {
+          return {
+            'set_number': s.setNumber,
+            'weight': s.weight,
+            'reps': s.reps,
+            'is_completed': s.isCompleted,
+          };
+        }).toList(),
+      };
+    }).toList();
+
+    return {
+      'workout': {
+        ...active.workoutMeta,
+        'logged_exercises': loggedExercises, // <-- what backend prefers
+      },
+      'program_day': active.programDay,
+      'can_skip': active.canSkip,
+    };
   }
+
+  Future<void> _completeAndFinishWorkout() async {
+    setState(() => _isLoading = true);
+
+    try {
+      final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
+      final payload = _buildCompletionPayload();
+
+      if (mongoUserId == null || mongoUserId.trim().isEmpty || payload == null) {
+        // If we can't store, still end the workout UI cleanly.
+        context.read<WorkoutProvider>().finishWorkout();
+        return;
+      }
+
+      await WorkoutApiService.completeWorkout(
+        userId: mongoUserId.trim(),
+        workoutPayload: payload,
+      );
+
+      context.read<WorkoutProvider>().finishWorkout();
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  // void _finishWorkout() {
+  //   context.read<WorkoutProvider>().finishWorkout();
+  // }
 
   @override
   Widget build(BuildContext context) {
@@ -345,7 +402,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
                   ),
                   onPressed: () {
                     if (isLastPage) {
-                      _finishWorkout();
+                      // _finishWorkout();
+                      _completeAndFinishWorkout();
                     } else {
                       _pageController.nextPage(
                         duration: const Duration(milliseconds: 300),

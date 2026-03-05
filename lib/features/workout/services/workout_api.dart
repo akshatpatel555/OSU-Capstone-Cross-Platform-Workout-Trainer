@@ -1,3 +1,4 @@
+// lib/features/workout/services/workout_api.dart
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:personal_trainer_app/features/shared/config/api_config.dart';
@@ -89,4 +90,32 @@ class WorkoutApiService {
       return null;
     }
   }
+
+  static Future<Map<String, dynamic>?> completeWorkout({
+    required String userId,
+    required Map<String, dynamic> workoutPayload,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$kBaseUrl/workout/complete'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'user_id': userId,
+          'workout': workoutPayload,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+
+      print('[API ERROR] Complete workout failed ${response.statusCode}: ${response.body}');
+      return null;
+    } catch (e) {
+      print('[API ERROR] Complete workout failed: $e');
+      return null;
+    }
+  }
+
 }
+

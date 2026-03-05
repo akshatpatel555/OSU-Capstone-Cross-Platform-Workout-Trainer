@@ -1,3 +1,4 @@
+// lib/features/shared/widgets/color_card.dart
 import 'package:flutter/material.dart';
 
 class ColorCard extends StatelessWidget {

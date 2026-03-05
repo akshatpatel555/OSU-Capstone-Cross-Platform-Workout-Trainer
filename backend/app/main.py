@@ -1,5 +1,5 @@
 # backend/app/main.py
-from typing import Optional
+from typing import Optional, Any, Dict, List
 from fastapi import FastAPI, HTTPException, status, Body
 from fastapi.middleware.cors import CORSMiddleware
 from bson import ObjectId
@@ -10,6 +10,8 @@ from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
 from .data import list_workouts, add_workout
 from .generator.generator import generate_workout
 from fastapi import Path
+from datetime import datetime, timezone
+import os
 
 
 
@@ -474,3 +476,116 @@ async def skip_user_workout(data: dict = Body(...)):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error skipping workout: {e}"
         )
+
+def _to_object_id(value: str) -> ObjectId:
+    """Best-effort conversion to ObjectId with a clean error message."""
+    try:
+        return ObjectId(str(value))
+    except Exception:
+        raise HTTPException(status_code=400, detail="user_id must be a valid Mongo ObjectId string")
+
+class CompleteWorkoutRequest(BaseModel):
+    user_id: str
+    workout: Dict[str, Any]
+
+@app.post("/workout/complete")
+async def complete_user_workout(payload: CompleteWorkoutRequest):
+    """
+    Stores a completed workout in MongoDB `user_workout_sessions`, attached to the correct user.
+    """
+    try:
+        if not payload.user_id:
+            raise HTTPException(status_code=400, detail="user_id is required")
+
+        wrapper = payload.workout or {}
+
+        # Support both shapes:
+        # - { workout: { ... }, program_day: ..., can_skip: ... }
+        # - { workout_type: ..., exercises: ... } (direct)
+        workout_meta = (wrapper.get("workout") if isinstance(wrapper, dict) else None)
+        if not isinstance(workout_meta, dict):
+            workout_meta = wrapper
+
+        workout_type = workout_meta.get("workout_type")
+        duration = workout_meta.get("duration")
+        if not workout_type:
+            raise HTTPException(status_code=400, detail="workout.workout_type is required")
+        if duration is None:
+            raise HTTPException(status_code=400, detail="workout.duration is required")
+
+        # Prefer logged state from the UI if provided
+        logged_exercises = workout_meta.get("logged_exercises") or []
+        session_exercises: List[Dict[str, Any]] = []
+
+        if isinstance(logged_exercises, list) and logged_exercises:
+            for ex in logged_exercises:
+                if not isinstance(ex, dict):
+                    continue
+                ex_id = ex.get("exercise_id") or ex.get("id")
+                sets = ex.get("sets") or []
+                session_exercises.append(
+                    {
+                        "exercise_id": str(ex_id) if ex_id is not None else None,
+                        "name": ex.get("name"),
+                        "sets": sets if isinstance(sets, list) else [],
+                    }
+                )
+        else:
+            # Fallback to the raw exercises list from the generated workout
+            raw_exercises = workout_meta.get("exercises") or []
+            if isinstance(raw_exercises, list):
+                for ex in raw_exercises:
+                    if not isinstance(ex, dict):
+                        continue
+                    ex_id = ex.get("exercise_id") or ex.get("id")
+                    session_exercises.append(
+                        {
+                            "exercise_id": str(ex_id) if ex_id is not None else None,
+                            "name": ex.get("name"),
+                            "sets": [],  # UI isn't sending per-set details yet in this fallback
+                        }
+                    )
+
+        # Attach plan_instance_id if present on the user
+        plan_instance_id: Optional[str] = None
+        try:
+            users_name = os.getenv("MONGODB_USERS_COLLECTION", "users")
+            users = db[users_name]
+            user_doc = await users.find_one({"_id": _to_object_id(payload.user_id)}, {"active_plan_id": 1})
+            if user_doc and user_doc.get("active_plan_id"):
+                plan_instance_id = str(user_doc["active_plan_id"])
+        except Exception as plan_lookup_err:
+            print(f"[WORKOUT COMPLETE] plan lookup skipped: {type(plan_lookup_err).__name__}: {plan_lookup_err}")
+
+        workout_label = str(workout_type).replace("_", " ").title()
+        now = datetime.now(timezone.utc)
+
+        sessions_name = os.getenv("MONGODB_USER_WORKOUTS_COLLECTION", "user_workout_sessions")
+        sessions = db[sessions_name]
+
+        doc = {
+            "user_id": _to_object_id(payload.user_id),
+            "plan_instance_id": plan_instance_id,
+            "completed_at": now,
+            "workout_key": str(workout_type),
+            "workout_label": workout_label,
+            "duration_minutes": int(duration),
+            "program_day": wrapper.get("program_day"),
+            "can_skip": wrapper.get("can_skip"),
+            "workout_meta": workout_meta,
+            "exercises": session_exercises,
+        }
+
+        result = await sessions.insert_one(doc)
+
+        return {
+            "status": "success",
+            "message": "Workout session stored",
+            "session_id": str(result.inserted_id),
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[WORKOUT COMPLETE ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(status_code=500, detail=f"Error storing workout session: {e}")

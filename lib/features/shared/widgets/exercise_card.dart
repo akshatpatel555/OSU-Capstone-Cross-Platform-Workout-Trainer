@@ -1,3 +1,4 @@
+// lib/features/shared/widgets/exercise_card.dart
 import 'package:flutter/material.dart';
 
 class ExerciseCard extends StatelessWidget {
