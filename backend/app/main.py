@@ -589,3 +589,38 @@ async def complete_user_workout(payload: CompleteWorkoutRequest):
     except Exception as e:
         print(f"[WORKOUT COMPLETE ERROR] {type(e).__name__}: {e}")
         raise HTTPException(status_code=500, detail=f"Error storing workout session: {e}")
+
+@app.get("/exercises")
+async def get_exercises(muscle_group: Optional[str] = None):
+    """
+    Returns all exercises from the database, optionally filtered by muscle_group.
+    Used to populate the exercise picker in the workout overview screen.
+    """
+    try:
+        query = {}
+        if muscle_group:
+            query["muscle_group"] = muscle_group
+
+        projection = {
+            "_id": 1,
+            "name": 1,
+            "muscle_group": 1,
+            "exercise_tier": 1,
+            "thumbnail_url": 1,
+            "instructions": 1,
+        }
+
+        cursor = db.exercises.find(query, projection)
+        docs = await cursor.to_list(length=500)
+
+        for doc in docs:
+            doc["exercise_id"] = str(doc.pop("_id"))
+
+        return {"status": "success", "exercises": docs}
+
+    except Exception as e:
+        print(f"[EXERCISES FETCH ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching exercises: {e}",
+        )

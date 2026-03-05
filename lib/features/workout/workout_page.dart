@@ -38,15 +38,11 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   Future<void> _generateWorkout() async {
     setState(() => _isLoading = true);
-
     final result = await WorkoutApiService.generateWorkout(_buildUserData());
-
     if (!mounted) return;
-
     if (result != null && result['status'] == 'success') {
       context.read<WorkoutProvider>().setWorkout(result['workout']);
     }
-
     setState(() => _isLoading = false);
   }
 
@@ -54,42 +50,32 @@ class _WorkoutPageState extends State<WorkoutPage> {
   /// back as an override — push stays push, pull stays pull, etc.
   Future<void> _regenerateWorkout() async {
     setState(() => _isLoading = true);
-
     final provider = context.read<WorkoutProvider>();
     // programDay is 1-indexed; subtract 1 to land on the same program position.
     final currentDay = (provider.activeWorkout?.programDay ?? 1) - 1;
-
     final result = await WorkoutApiService.generateWorkout(
       _buildUserData(),
       workoutCountOverride: currentDay,
     );
-
     if (!mounted) return;
-
     if (result != null && result['status'] == 'success') {
       provider.setWorkout(result['workout']);
     }
-
     setState(() => _isLoading = false);
   }
 
   Future<void> _skipWorkout() async {
     setState(() => _isLoading = true);
-
     final provider = context.read<WorkoutProvider>();
     final currentDay = provider.activeWorkout?.programDay ?? 1;
-
     final result = await WorkoutApiService.skipWorkout(
       _buildUserData(),
       currentDay,
     );
-
     if (!mounted) return;
-
     if (result != null && result['status'] == 'success') {
       provider.setWorkout(result['workout']);
     }
-
     setState(() => _isLoading = false);
   }
 
@@ -99,6 +85,78 @@ class _WorkoutPageState extends State<WorkoutPage> {
       _pageController.jumpToPage(0);
     }
   }
+
+  // ─── Exercise picker ──────────────────────────────────────────────────────
+
+  /// Opens the exercise picker bottom sheet.
+  /// If [swapIndex] is non-null, the chosen exercise replaces that slot.
+  /// If null, the chosen exercise is appended to the list.
+  Future<void> _openExercisePicker({int? swapIndex}) async {
+    // Fetch exercise list from the backend.
+    final exercises = await WorkoutApiService.getExercises();
+
+    if (!mounted) return;
+
+    if (exercises == null || exercises.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not load exercises. Try again.')),
+      );
+      return;
+    }
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => _ExercisePickerSheet(
+        exercises: exercises,
+        onPicked: (exerciseMap) {
+          final provider = context.read<WorkoutProvider>();
+          if (swapIndex != null) {
+            provider.replaceExercise(swapIndex, exerciseMap);
+          } else {
+            provider.addExercise(exerciseMap);
+          }
+        },
+      ),
+    );
+  }
+
+  // ─── Delete with undo snackbar ────────────────────────────────────────────
+
+  void _deleteExercise(int index, String name) {
+    final provider = context.read<WorkoutProvider>();
+
+    // Capture a copy of the exercise before removing it so we can undo.
+    final removedData = Map<String, dynamic>.from(
+      provider.exercises[index].data,
+    );
+
+    provider.removeExercise(index);
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Removed "$name"'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              // Re-insert at the same position.
+              final p = context.read<WorkoutProvider>();
+              p.addExercise(removedData);
+              // addExercise always appends; if order matters we'd need
+              // an insertExercise(index, map) — add that to WorkoutProvider
+              // if position preservation becomes a requirement.
+            },
+          ),
+        ),
+      );
+  }
+
+  // ─── Completion payload ───────────────────────────────────────────────────
 
   Map<String, dynamic>? _buildCompletionPayload() {
     final provider = context.read<WorkoutProvider>();
@@ -134,22 +192,18 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   Future<void> _completeAndFinishWorkout() async {
     setState(() => _isLoading = true);
-
     try {
       final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
       final payload = _buildCompletionPayload();
-
       if (mongoUserId == null || mongoUserId.trim().isEmpty || payload == null) {
         // If we can't store, still end the workout UI cleanly.
         context.read<WorkoutProvider>().finishWorkout();
         return;
       }
-
       await WorkoutApiService.completeWorkout(
         userId: mongoUserId.trim(),
         workoutPayload: payload,
       );
-
       context.read<WorkoutProvider>().finishWorkout();
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -159,6 +213,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
   // void _finishWorkout() {
   //   context.read<WorkoutProvider>().finishWorkout();
   // }
+
+  // ─── Build ────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -174,10 +230,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
             children: [
               const Icon(Icons.fitness_center, size: 64, color: Colors.grey),
               const SizedBox(height: 16),
-              const Text(
-                'No workout generated yet',
-                style: TextStyle(fontSize: 18),
-              ),
+              const Text('No workout generated yet',
+                  style: TextStyle(fontSize: 18)),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _isLoading ? null : _generateWorkout,
@@ -215,6 +269,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
     );
   }
 
+  // ─── Overview / start view ────────────────────────────────────────────────
+
   Widget _buildStartView(ActiveWorkout active) {
     final exercises = active.exercises;
     final meta = active.workoutMeta;
@@ -242,32 +298,61 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Exercises (${exercises.length})',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    // ── Header row ──────────────────────────────────────────
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Exercises (${exercises.length})',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        // Add exercise button
+                        TextButton.icon(
+                          onPressed: () => _openExercisePicker(),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Add'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.blueAccent,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                          ),
+                        ),
+                      ],
                     ),
                     const Divider(),
-                    SizedBox(
-                      height: 200,
-                      child: ListView.builder(
-                        itemCount: exercises.length,
-                        itemBuilder: (context, index) {
-                          final exercise = exercises[index];
-                          final thumb = (exercise.data['thumbnail_url'] ??
-                                  exercise.data['thumbnailUrl'] ??
-                                  exercise.data['thumbnail'] ??
-                                  '')
-                              .toString()
-                              .trim();
 
-                          return ExerciseCard(
-                            title: "${index + 1}. ${exercise.name}",
-                            thumbnailUrl: thumb.isEmpty ? null : thumb,
-                            onTap: () =>
-                                debugPrint('Tapped exercise: ${exercise.name}'),
-                          );
-                        },
-                      ),
+                    // ── Exercise list ────────────────────────────────────────
+                    SizedBox(
+                      height: 240,
+                      child: exercises.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'No exercises — tap Add to get started.',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: exercises.length,
+                              itemBuilder: (context, index) {
+                                final exercise = exercises[index];
+                                final thumb = (exercise.data['thumbnail_url'] ??
+                                        exercise.data['thumbnailUrl'] ??
+                                        exercise.data['thumbnail'] ??
+                                        '')
+                                    .toString()
+                                    .trim();
+
+                                return _EditableExerciseRow(
+                                  index: index,
+                                  exercise: exercise,
+                                  thumbnailUrl: thumb.isEmpty ? null : thumb,
+                                  onSwap: () =>
+                                      _openExercisePicker(swapIndex: index),
+                                  onDelete: () =>
+                                      _deleteExercise(index, exercise.name),
+                                );
+                              },
+                            ),
                     ),
                   ],
                 ),
@@ -276,9 +361,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
           ),
           const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: _startWorkout,
+            onPressed: exercises.isEmpty ? null : _startWorkout,
             style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
             ),
             child: const Text("START WORKOUT"),
           ),
@@ -307,6 +393,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
       ),
     );
   }
+
+  // ─── Active tracking view (unchanged) ────────────────────────────────────
 
   Widget _buildPagedTrackingView(
       List<ExerciseState> exercises, int currentIndex) {
@@ -356,11 +444,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
           _buildSetHeader(),
           Expanded(
             child: ListView(
-              children: [
-                ...List.generate(
-                    exercise.sets.length,
-                    (setIndex) => _buildSetRow(exerciseIndex, setIndex)),
-              ],
+              children: List.generate(
+                exercise.sets.length,
+                (setIndex) => _buildSetRow(exerciseIndex, setIndex),
+              ),
             ),
           ),
         ],
@@ -371,7 +458,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Widget _buildNavigationButtons(
       List<ExerciseState> exercises, int currentIndex) {
     final bool isLastPage = currentIndex == exercises.length - 1;
-
     return Container(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -471,9 +557,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
               textAlign: TextAlign.center,
               decoration: InputDecoration(
                 hintText: "0",
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8)),
               ),
             ),
           ),
@@ -485,14 +572,207 @@ class _WorkoutPageState extends State<WorkoutPage> {
               textAlign: TextAlign.center,
               decoration: InputDecoration(
                 hintText: "0",
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 10),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8)),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+// =============================================================================
+// _EditableExerciseRow
+// A single exercise row in the overview list with swap + delete actions.
+// =============================================================================
+class _EditableExerciseRow extends StatelessWidget {
+  const _EditableExerciseRow({
+    required this.index,
+    required this.exercise,
+    required this.thumbnailUrl,
+    required this.onSwap,
+    required this.onDelete,
+  });
+
+  final int index;
+  final ExerciseState exercise;
+  final String? thumbnailUrl;
+  final VoidCallback onSwap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          // Existing ExerciseCard takes up the bulk of the row.
+          Expanded(
+            child: ExerciseCard(
+              title: "${index + 1}. ${exercise.name}",
+              thumbnailUrl: thumbnailUrl,
+              onTap: () {},
+            ),
+          ),
+          // Swap button
+          IconButton(
+            tooltip: 'Swap exercise',
+            icon: const Icon(Icons.swap_horiz, color: Colors.blueAccent),
+            onPressed: onSwap,
+            visualDensity: VisualDensity.compact,
+          ),
+          // Delete button
+          IconButton(
+            tooltip: 'Remove exercise',
+            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+            onPressed: onDelete,
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// _ExercisePickerSheet
+// Bottom sheet that lists all available exercises with a search filter.
+// Calls [onPicked] with the selected exercise map and dismisses itself.
+// =============================================================================
+class _ExercisePickerSheet extends StatefulWidget {
+  const _ExercisePickerSheet({
+    required this.exercises,
+    required this.onPicked,
+  });
+
+  final List<Map<String, dynamic>> exercises;
+  final void Function(Map<String, dynamic>) onPicked;
+
+  @override
+  State<_ExercisePickerSheet> createState() => _ExercisePickerSheetState();
+}
+
+class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
+  String _query = '';
+
+  List<Map<String, dynamic>> get _filtered {
+    if (_query.isEmpty) return widget.exercises;
+    final q = _query.toLowerCase();
+    return widget.exercises
+        .where((e) =>
+            (e['name'] ?? '').toString().toLowerCase().contains(q) ||
+            (e['muscle_group'] ?? '').toString().toLowerCase().contains(q))
+        .toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      initialChildSize: 0.75,
+      minChildSize: 0.4,
+      maxChildSize: 0.95,
+      expand: false,
+      builder: (_, scrollController) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ── Handle ────────────────────────────────────────────────────
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // ── Title ─────────────────────────────────────────────────────
+              const Text(
+                'Pick an exercise',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+
+              // ── Search field ──────────────────────────────────────────────
+              TextField(
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: 'Search by name or muscle group…',
+                  prefixIcon: const Icon(Icons.search),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+              const SizedBox(height: 8),
+
+              // ── Results ───────────────────────────────────────────────────
+              Expanded(
+                child: _filtered.isEmpty
+                    ? const Center(child: Text('No exercises found.'))
+                    : ListView.separated(
+                        controller: scrollController,
+                        itemCount: _filtered.length,
+                        separatorBuilder: (_, __) =>
+                            const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final ex = _filtered[i];
+                          final name =
+                              ex['name']?.toString() ?? 'Unknown';
+                          final group =
+                              ex['muscle_group']?.toString() ?? '';
+                          final tier =
+                              ex['exercise_tier']?.toString() ?? '';
+                          final thumb =
+                              ex['thumbnail_url']?.toString() ?? '';
+
+                          return ListTile(
+                            leading: thumb.isNotEmpty
+                                ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Image.network(
+                                      thumb,
+                                      width: 48,
+                                      height: 48,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) =>
+                                          const Icon(Icons.fitness_center,
+                                              size: 40),
+                                    ),
+                                  )
+                                : const Icon(Icons.fitness_center, size: 40),
+                            title: Text(name),
+                            subtitle: Text(
+                              [
+                                if (group.isNotEmpty) group,
+                                if (tier.isNotEmpty) tier,
+                              ].join(' · '),
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.grey),
+                            ),
+                            onTap: () {
+                              widget.onPicked(ex);
+                              Navigator.of(context).pop();
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

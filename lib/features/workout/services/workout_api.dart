@@ -116,6 +116,33 @@ class WorkoutApiService {
       return null;
     }
   }
+  /// Fetches all exercises from the database.
+  /// Optionally pass [muscleGroup] to filter results.
+  static Future<List<Map<String, dynamic>>?> getExercises({
+    String? muscleGroup,
+  }) async {
+    try {
+      final uri = Uri.parse(
+        muscleGroup != null
+            ? '$kBaseUrl/exercises?muscle_group=$muscleGroup'
+            : '$kBaseUrl/exercises',
+      );
 
+      final response = await http.get(uri);
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['status'] == 'success') {
+          return List<Map<String, dynamic>>.from(data['exercises']);
+        }
+      }
+      return null;
+    } catch (e) {
+      print('[API ERROR] getExercises failed: $e');
+      return null;
+    }
+  }
 }
+
+
 
