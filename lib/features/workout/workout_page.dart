@@ -6,6 +6,8 @@ import 'package:personal_trainer_app/features/workout/services/workout_provider.
 import 'package:personal_trainer_app/features/workout/models/workout_state_models.dart';
 import 'package:personal_trainer_app/features/shared/widgets/exercise_card.dart';
 import 'package:personal_trainer_app/features/shared/services/current_user_provider.dart';
+import 'package:personal_trainer_app/features/workout/exercise_detail_screen.dart';
+import 'package:personal_trainer_app/features/workout/workout_complete_screen.dart';
 
 class WorkoutPage extends StatefulWidget {
   const WorkoutPage({super.key});
@@ -236,6 +238,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
       if (mongoUserId == null || mongoUserId.trim().isEmpty || payload == null) {
         // If we can't store, still end the workout UI cleanly.
         context.read<WorkoutProvider>().finishWorkout();
+        if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()));
         return;
       }
       await WorkoutApiService.completeWorkout(
@@ -243,6 +246,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
         workoutPayload: payload,
       );
       context.read<WorkoutProvider>().finishWorkout();
+      if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -388,6 +392,12 @@ class _WorkoutPageState extends State<WorkoutPage> {
                                       _openExercisePicker(swapIndex: index),
                                   onDelete: () =>
                                       _deleteExercise(index, exercise.name),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ExerciseDetailScreen(exerciseIndex: index),
+                                    )
+                                  )
                                 );
                               },
                             ),
@@ -688,6 +698,7 @@ class _EditableExerciseRow extends StatelessWidget {
     required this.thumbnailUrl,
     required this.onSwap,
     required this.onDelete,
+    required this.onTap,
   });
 
   final int index;
@@ -695,6 +706,7 @@ class _EditableExerciseRow extends StatelessWidget {
   final String? thumbnailUrl;
   final VoidCallback onSwap;
   final VoidCallback onDelete;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -707,7 +719,7 @@ class _EditableExerciseRow extends StatelessWidget {
             child: ExerciseCard(
               title: "${index + 1}. ${exercise.name}",
               thumbnailUrl: thumbnailUrl,
-              onTap: () {},
+              onTap: onTap,
             ),
           ),
           // Swap button
