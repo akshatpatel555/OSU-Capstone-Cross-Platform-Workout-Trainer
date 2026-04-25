@@ -41,6 +41,7 @@ class Exercise:
     Attributes:
         exercise_id: Unique identifier for the exercise
         user_id: The user this exercise is generated for
+        user_goals: The user's training goals (e.g., "build muscle")
         name: Display name of the exercise
         instructions: How to perform the exercise
         sets: Number of sets to perform
@@ -53,6 +54,7 @@ class Exercise:
     """
     exercise_id: str
     user_id: str
+    user_goals: str = "general fitness"
     name: str = ""
     instructions: str = ""
     sets: int = 3
@@ -109,9 +111,20 @@ class Exercise:
             }
     
     def _generate_prescription(self) -> None:
-        """Generate sets, reps, and recommended weight based on user goals."""
-        # This will be populated when we have user data
-        pass
+        """Generate sets, reps, and recommended weight based on user goals and history."""
+        goal_config = GOAL_REP_RANGES.get(self.user_goals, GOAL_REP_RANGES["general fitness"])
+
+        self.sets = goal_config["sets"]
+
+        # If the user has history, push toward the top of the rep range incrementally.
+        # Otherwise fall back to the full goal range as a starting point.
+        if self._user_history and self._user_history.last_reps:
+            target = min(self._user_history.last_reps + 1, goal_config["max_reps"])
+            self.reps = str(target)
+        else:
+            self.reps = f"{goal_config['min_reps']}-{goal_config['max_reps']}"
+
+        self.recommended_weight = self._calculate_recommended_weight()
     
     def _determine_tracking_type(self, movement_type: str) -> TrackingType:
         """
@@ -129,12 +142,9 @@ class Exercise:
             return TrackingType.TIME
         return TrackingType.WEIGHT_REPS
     
-    def _calculate_recommended_weight(self, user_goals: str) -> Optional[float]:
+    def _calculate_recommended_weight(self) -> Optional[float]:
         """
         Calculate recommended weight based on user history and goals.
-        
-        Args:
-            user_goals: The user's training goals
             
         Returns:
             Recommended weight in lbs/kg, or None if no history
@@ -143,37 +153,32 @@ class Exercise:
             return None
         
         last_weight = self._user_history.last_weight
-        last_reps = self._user_history.last_reps or 10
-        
-        # Adjust weight recommendation based on goals
-        # If building muscle (lower reps), suggest slightly higher weight
-        # If endurance (higher reps), suggest slightly lower weight
-        goal_config = GOAL_REP_RANGES.get(user_goals, GOAL_REP_RANGES["general fitness"])
-        target_reps = (goal_config["min_reps"] + goal_config["max_reps"]) // 2
-        
-        if last_reps < target_reps:
-            # User did fewer reps last time, suggest same or slightly lower weight
-            adjustment = 0.95
-        elif last_reps > target_reps:
-            # User did more reps, can probably increase weight
+        last_reps = self._user_history.last_reps or 0
+        goal_config = GOAL_REP_RANGES.get(self.user_goals, GOAL_REP_RANGES["general fitness"])
+        min_reps = goal_config["min_reps"]
+        max_reps = goal_config["max_reps"]
+
+        if last_reps >= max_reps:
+            # Hit the ceiling — time to progress
             adjustment = 1.05
+        elif last_reps < min_reps:
+            # Fell short of the floor — back off slightly
+            adjustment = 0.95
         else:
+            # Solidly in range — hold weight and aim for the top
             adjustment = 1.0
         
         return round(last_weight * adjustment, 1)
     
     def generate_for_user(self, user_goals: str) -> None:
         """
-        Generate the exercise prescription for a specific user's goals.
+        Re-generate prescription if user goals change.
         
         Args:
             user_goals: The user's training goals (e.g., "build muscle")
         """
-        goal_config = GOAL_REP_RANGES.get(user_goals, GOAL_REP_RANGES["general fitness"])
-        
-        self.sets = goal_config["sets"]
-        self.reps = f"{goal_config['min_reps']}-{goal_config['max_reps']}"
-        self.recommended_weight = self._calculate_recommended_weight(user_goals)
+        self.user_goals = user_goals
+        self._generate_prescription()
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert exercise to dictionary for API responses or storage."""

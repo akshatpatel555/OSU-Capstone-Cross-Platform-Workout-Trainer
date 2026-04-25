@@ -99,12 +99,12 @@ class Workout(ABC):
                 exercise = Exercise(
                     exercise_id=selected.exercise_id,
                     user_id=self.user_id,
+                    user_goals=self.goals,
                     name=selected.name,
                     instructions=selected.instructions,
                     exercise_tier=tier,
                     thumbnail_url=selected.thumbnail_url,
                 )
-                exercise.generate_for_user(self.goals)
                 self.exercises.append(exercise)
     
     def replace_exercise(self, index: int, new_exercise_id: str) -> bool:
@@ -116,9 +116,9 @@ class Workout(ABC):
         new_exercise = Exercise(
             exercise_id=new_exercise_id,
             user_id=self.user_id,
+            user_goals=self.goals,
             exercise_tier=old_exercise.exercise_tier,
         )
-        new_exercise.generate_for_user(self.goals)
         self.exercises[index] = new_exercise
         return True
     
@@ -237,12 +237,12 @@ class CardioWorkout(Workout):
                 exercise = Exercise(
                     exercise_id=selected.exercise_id,
                     user_id=self.user_id,
+                    user_goals=self.goals,
                     name=selected.name,
                     instructions=selected.instructions,
                     exercise_tier="cardio",
                     thumbnail_url=selected.thumbnail_url,
                 )
-                exercise.generate_for_user(self.goals)
                 self.exercises.append(exercise)
 
 
