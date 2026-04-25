@@ -215,8 +215,6 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen>
                   // ── Buttons ────────────────────────────────────────────────
                   ElevatedButton(
                     onPressed: () {
-                      provider.clearWorkout();
-                      // Pop back to workout tab
                       Navigator.of(context).popUntil((route) => route.isFirst);
                     },
                     style: ElevatedButton.styleFrom(
@@ -230,7 +228,7 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen>
                       elevation: 0,
                     ),
                     child: const Text(
-                      'Generate Next Workout',
+                      'Next Workout',
                       style: TextStyle(
                           fontSize: 16, fontWeight: FontWeight.w600),
                     ),

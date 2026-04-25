@@ -9,10 +9,17 @@ class ExerciseDetailScreen extends StatelessWidget {
   const ExerciseDetailScreen({
     super.key,
     required this.exerciseIndex,
+    this.onFinish,
   });
 
   /// Index into WorkoutProvider.exercises — drives all state reads/writes.
   final int exerciseIndex;
+
+  /// Called when the user completes the last exercise.
+  /// Typically wired to WorkoutPage._completeAndFinishWorkout so that
+  /// the complete API call and next-workout generation happen regardless
+  /// of which UI flow the user is in.
+  final Future<void> Function()? onFinish;
 
   @override
   Widget build(BuildContext context) {
@@ -289,19 +296,27 @@ class ExerciseDetailScreen extends StatelessWidget {
           ],
           ElevatedButton(
             onPressed: allLogged
-                ? () {
+                ? () async {
                     if (isLast) {
-                      provider.finishWorkout();
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()),
-                      );
+                      // Run the full completion flow (API call + next workout
+                      // generation) before navigating to the complete screen.
+                      await onFinish?.call();
+                      if (context.mounted) {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const WorkoutCompleteScreen()),
+                        );
+                      }
                     } else {
                       Navigator.pushReplacement(
                         context,
                         MaterialPageRoute(
                           builder: (_) => ExerciseDetailScreen(
                             exerciseIndex: exerciseIndex + 1,
+                            // Pass the callback down so every screen in the
+                            // chain has access to it.
+                            onFinish: onFinish,
                           ),
                         ),
                       );

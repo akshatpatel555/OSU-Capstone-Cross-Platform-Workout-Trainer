@@ -88,6 +88,7 @@ class WorkoutGenerator:
         Args:
             user_data: Optional dict to override database user data
                       (useful for testing or when DB isn't ready)
+            workout_count_override: Optional override for the user's workout count
         
         Returns:
             GeneratedWorkout containing the workout and metadata
@@ -187,11 +188,6 @@ def generate_workout(
     user_data: Optional[Dict[str, Any]] = None,
     workout_count_override: Optional[int] = None,
 ) -> Dict[str, Any]:
-    generator = WorkoutGenerator(user_id)
-    result = generator.generate_workout(
-        user_data,
-        workout_count_override=workout_count_override,
-    )
     """
     Convenience function to generate a workout.
     
@@ -200,12 +196,16 @@ def generate_workout(
     Args:
         user_id: The user's unique identifier
         user_data: Optional dict to override database user data
+        workout_count_override: Optional override for the user's workout count
         
     Returns:
         Dictionary containing workout data ready for API response
     """
     generator = WorkoutGenerator(user_id)
-    result = generator.generate_workout(user_data)
+    result = generator.generate_workout(
+        user_data,
+        workout_count_override=workout_count_override,
+    )
     
     return {
         "workout": result.workout.to_dict(),
