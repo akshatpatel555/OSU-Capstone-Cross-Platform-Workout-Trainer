@@ -76,6 +76,17 @@ class _WelcomePageState extends State<WelcomePage> {
   }
 
   Future<void> _generateWorkout() async {
+    final provider = context.read<WorkoutProvider>();
+
+    // If a workout already exists, just navigate to it.
+    if (provider.hasWorkout) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        homeShellKey.currentState?.switchToWorkoutTab();
+      });
+      return;
+    }
+
+    // Otherwise generate one first.
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -90,19 +101,12 @@ class _WelcomePageState extends State<WelcomePage> {
       return;
     }
 
-
-    final userData = _buildUserData();
-    final result = await WorkoutApiService.generateWorkout(userData);
-
-    setState(() {
-      _isLoading = false;
-    });
+    final result = await WorkoutApiService.generateWorkout(_buildUserData());
+    setState(() => _isLoading = false);
 
     if (result != null && result['status'] == 'success') {
       if (!mounted) return;
-
       context.read<WorkoutProvider>().setWorkout(result['workout']);
-
       WidgetsBinding.instance.addPostFrameCallback((_) {
         homeShellKey.currentState?.switchToWorkoutTab();
       });
@@ -146,6 +150,7 @@ class _WelcomePageState extends State<WelcomePage> {
     final workoutDurationMinutes = _surveyData?['workoutDurationMinutes'] ?? 60;
     final includeCardio = _surveyData?['includeCardio'] ?? false;
     final workoutDaysPerWeek = _surveyData?['workoutDaysPerWeek'] ?? 3;
+    final hasWorkout = context.watch<WorkoutProvider>().hasWorkout;
 
     return Center(
       child: Column(
@@ -192,7 +197,7 @@ class _WelcomePageState extends State<WelcomePage> {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Generate Workout'),
+                : Text('Next Workout'),
           ),
 
           const SizedBox(height: 20),

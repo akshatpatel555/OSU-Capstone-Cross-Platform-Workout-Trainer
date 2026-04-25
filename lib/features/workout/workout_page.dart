@@ -196,15 +196,26 @@ class _WorkoutPageState extends State<WorkoutPage> {
       final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
       final payload = _buildCompletionPayload();
       if (mongoUserId == null || mongoUserId.trim().isEmpty || payload == null) {
-        // If we can't store, still end the workout UI cleanly.
-        context.read<WorkoutProvider>().finishWorkout();
+        context.read<WorkoutProvider>().clearWorkout();
         return;
       }
+
       await WorkoutApiService.completeWorkout(
         userId: mongoUserId.trim(),
         workoutPayload: payload,
       );
-      context.read<WorkoutProvider>().finishWorkout();
+
+      final next = await WorkoutApiService.generateWorkout(
+        {'user_id': mongoUserId.trim()},
+      );
+
+      if (!mounted) return;
+
+      if (next != null && next['status'] == 'success') {
+        context.read<WorkoutProvider>().setWorkout(next['workout']);
+      } else {
+        context.read<WorkoutProvider>().clearWorkout();
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
