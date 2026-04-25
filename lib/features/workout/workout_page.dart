@@ -6,6 +6,8 @@ import 'package:personal_trainer_app/features/workout/services/workout_provider.
 import 'package:personal_trainer_app/features/workout/models/workout_state_models.dart';
 import 'package:personal_trainer_app/features/shared/widgets/exercise_card.dart';
 import 'package:personal_trainer_app/features/shared/services/current_user_provider.dart';
+import 'package:personal_trainer_app/features/workout/exercise_detail_screen.dart';
+import 'package:personal_trainer_app/features/workout/workout_complete_screen.dart';
 
 class WorkoutPage extends StatefulWidget {
   const WorkoutPage({super.key});
@@ -18,16 +20,49 @@ class _WorkoutPageState extends State<WorkoutPage> {
   bool _isLoading = false;
   late final PageController _pageController;
 
+  // Keyed by (exerciseIndex, setIndex) → controller for weight / reps.
+  // Built once when the workout starts and disposed with the widget.
+  final Map<(int, int), TextEditingController> _weightControllers = {};
+  final Map<(int, int), TextEditingController> _repsControllers = {};
+
   @override
   void initState() {
     super.initState();
-    final savedIndex = context.read<WorkoutProvider>().currentExerciseIndex;
+    final provider = context.read<WorkoutProvider>();
+    final savedIndex = provider.currentExerciseIndex;
     _pageController = PageController(initialPage: savedIndex);
+    _buildControllers(provider.exercises);
+  }
+
+  /// Creates TextEditingControllers for every (exercise, set) pair,
+  /// pre-populated from any already-logged values in state.
+  void _buildControllers(List<ExerciseState> exercises) {
+    _disposeControllers();
+    for (var ei = 0; ei < exercises.length; ei++) {
+      final sets = exercises[ei].sets;
+      for (var si = 0; si < sets.length; si++) {
+        final s = sets[si];
+        _weightControllers[(ei, si)] = TextEditingController(
+          text: s.weight != null ? s.weight.toString() : '',
+        );
+        _repsControllers[(ei, si)] = TextEditingController(
+          text: s.reps != null ? s.reps.toString() : '',
+        );
+      }
+    }
+  }
+
+  void _disposeControllers() {
+    for (final c in _weightControllers.values) c.dispose();
+    for (final c in _repsControllers.values) c.dispose();
+    _weightControllers.clear();
+    _repsControllers.clear();
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    _disposeControllers();
     super.dispose();
   }
 
@@ -42,6 +77,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     if (!mounted) return;
     if (result != null && result['status'] == 'success') {
       context.read<WorkoutProvider>().setWorkout(result['workout']);
+      _buildControllers(context.read<WorkoutProvider>().exercises);
     }
     setState(() => _isLoading = false);
   }
@@ -60,6 +96,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     if (!mounted) return;
     if (result != null && result['status'] == 'success') {
       provider.setWorkout(result['workout']);
+      _buildControllers(provider.exercises);
     }
     setState(() => _isLoading = false);
   }
@@ -75,12 +112,15 @@ class _WorkoutPageState extends State<WorkoutPage> {
     if (!mounted) return;
     if (result != null && result['status'] == 'success') {
       provider.setWorkout(result['workout']);
+      _buildControllers(provider.exercises);
     }
     setState(() => _isLoading = false);
   }
 
   void _startWorkout() {
-    context.read<WorkoutProvider>().startWorkout();
+    final provider = context.read<WorkoutProvider>();
+    provider.startWorkout();
+    _buildControllers(provider.exercises);
     if (_pageController.hasClients) {
       _pageController.jumpToPage(0);
     }
@@ -195,14 +235,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
     try {
       final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
       final payload = _buildCompletionPayload();
-      if (mongoUserId == null || mongoUserId.trim().isEmpty || payload == null) {
-        context.read<WorkoutProvider>().clearWorkout();
-        return;
-      }
 
       await WorkoutApiService.completeWorkout(
-        userId: mongoUserId.trim(),
-        workoutPayload: payload,
+        userId: mongoUserId!.trim(),
+        workoutPayload: payload!,
       );
 
       final next = await WorkoutApiService.generateWorkout(
@@ -216,6 +252,11 @@ class _WorkoutPageState extends State<WorkoutPage> {
       } else {
         context.read<WorkoutProvider>().clearWorkout();
       }
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -361,6 +402,15 @@ class _WorkoutPageState extends State<WorkoutPage> {
                                       _openExercisePicker(swapIndex: index),
                                   onDelete: () =>
                                       _deleteExercise(index, exercise.name),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ExerciseDetailScreen(
+                                        exerciseIndex: index,
+                                        onFinish: _completeAndFinishWorkout,
+                                      ),
+                                    ),
+                                  ),
                                 );
                               },
                             ),
@@ -434,6 +484,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
   }
 
   Widget _buildExercisePage(ExerciseState exercise, int exerciseIndex) {
+    // Watch the provider so set-completion changes (checkbox) trigger a rebuild.
+    context.watch<WorkoutProvider>();
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
@@ -519,6 +571,22 @@ class _WorkoutPageState extends State<WorkoutPage> {
     );
   }
 
+  /// Marks a set complete when both weight and reps are filled in,
+  /// and incomplete when either is cleared.
+  void _syncSetCompletion(
+      WorkoutProvider provider, int exerciseIndex, int setIndex) {
+    final key = (exerciseIndex, setIndex);
+    final hasWeight =
+        (_weightControllers[key]?.text ?? '').trim().isNotEmpty;
+    final hasReps = (_repsControllers[key]?.text ?? '').trim().isNotEmpty;
+    final shouldBeComplete = hasWeight && hasReps;
+    final isComplete =
+        provider.exercises[exerciseIndex].sets[setIndex].isCompleted;
+    if (shouldBeComplete != isComplete) {
+      provider.toggleSetComplete(exerciseIndex, setIndex);
+    }
+  }
+
   Widget _buildSetHeader() {
     return const Padding(
       padding: EdgeInsets.only(bottom: 10),
@@ -541,53 +609,89 @@ class _WorkoutPageState extends State<WorkoutPage> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                       fontWeight: FontWeight.bold, color: Colors.grey))),
+
         ],
       ),
     );
   }
 
   Widget _buildSetRow(int exerciseIndex, int setIndex) {
+    final provider = context.read<WorkoutProvider>();
     final setNum = setIndex + 1;
+    final key = (exerciseIndex, setIndex);
+    final weightCtrl = _weightControllers[key];
+    final repsCtrl = _repsControllers[key];
+
+    // Guard: controllers missing means the workout was just loaded without
+    // _buildControllers being called yet (e.g. app resumed). Build them now.
+    if (weightCtrl == null || repsCtrl == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _buildControllers(provider.exercises));
+      });
+      return const SizedBox.shrink();
+    }
+
+    final isCompleted =
+        provider.exercises[exerciseIndex].sets[setIndex].isCompleted;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
         children: [
+          // ── Set number ──────────────────────────────────────────────────────
           Expanded(
             flex: 1,
             child: CircleAvatar(
               radius: 15,
-              backgroundColor: Colors.blueAccent.withOpacity(0.1),
+              backgroundColor: isCompleted
+                  ? Colors.green.withOpacity(0.2)
+                  : Colors.blueAccent.withOpacity(0.1),
               child: Text("$setNum", style: const TextStyle(fontSize: 12)),
             ),
           ),
           const SizedBox(width: 10),
+
+          // ── Weight ──────────────────────────────────────────────────────────
           Expanded(
             flex: 2,
             child: TextField(
-              keyboardType: TextInputType.number,
+              controller: weightCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
               textAlign: TextAlign.center,
               decoration: InputDecoration(
                 hintText: "0",
-                contentPadding:
-                    const EdgeInsets.symmetric(vertical: 10),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
               ),
+              onChanged: (val) {
+                final parsed = double.tryParse(val);
+                provider.updateSet(exerciseIndex, setIndex, weight: parsed);
+                _syncSetCompletion(provider, exerciseIndex, setIndex);
+              },
             ),
           ),
           const SizedBox(width: 10),
+
+          // ── Reps ────────────────────────────────────────────────────────────
           Expanded(
             flex: 2,
             child: TextField(
+              controller: repsCtrl,
               keyboardType: TextInputType.number,
               textAlign: TextAlign.center,
               decoration: InputDecoration(
                 hintText: "0",
-                contentPadding:
-                    const EdgeInsets.symmetric(vertical: 10),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
               ),
+              onChanged: (val) {
+                final parsed = int.tryParse(val);
+                provider.updateSet(exerciseIndex, setIndex, reps: parsed);
+                _syncSetCompletion(provider, exerciseIndex, setIndex);
+              },
             ),
           ),
         ],
@@ -607,6 +711,7 @@ class _EditableExerciseRow extends StatelessWidget {
     required this.thumbnailUrl,
     required this.onSwap,
     required this.onDelete,
+    required this.onTap,
   });
 
   final int index;
@@ -614,6 +719,7 @@ class _EditableExerciseRow extends StatelessWidget {
   final String? thumbnailUrl;
   final VoidCallback onSwap;
   final VoidCallback onDelete;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -626,7 +732,7 @@ class _EditableExerciseRow extends StatelessWidget {
             child: ExerciseCard(
               title: "${index + 1}. ${exercise.name}",
               thumbnailUrl: thumbnailUrl,
-              onTap: () {},
+              onTap: onTap,
             ),
           ),
           // Swap button
