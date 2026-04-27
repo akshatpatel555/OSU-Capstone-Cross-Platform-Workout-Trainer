@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../workout/workout_page.dart';
 import '../survey/survey_page.dart';
 import 'welcome_page.dart';
+import '../analytics/workout_analytics_page.dart';
 
 // Global key to access HomeShell state from anywhere
 final homeShellKey = GlobalKey<_HomeShellState>();
@@ -47,6 +48,15 @@ class _HomeShellState extends State<HomeShell> {
         : switch (selectedIndex) {
             0 => const WelcomePage(),
             1 => WorkoutPage(),
+            /// workout analytics page
+            2 => WorkoutAnalyticsPage(
+                onGoHome: () {
+                  setState(() {
+                    _showSurvey = false;
+                    selectedIndex = 0;
+                  });
+                },
+            ),
             _ => const SizedBox.shrink(),
           };
 
@@ -68,6 +78,10 @@ class _HomeShellState extends State<HomeShell> {
                       label: Text('Workout'),
                     ),
                     // Survey is intentionally not a regular destination — only opened via Retake button.
+                    NavigationRailDestination(
+                      icon: Icon(Icons.analytics),
+                      label: Text('Analytics'),
+                    ),
                   ],
                   selectedIndex: selectedIndex,
                   onDestinationSelected: (value) => setState(() {
