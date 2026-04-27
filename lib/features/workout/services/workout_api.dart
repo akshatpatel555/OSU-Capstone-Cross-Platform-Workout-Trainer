@@ -142,6 +142,31 @@ class WorkoutApiService {
       return null;
     }
   }
+
+/// Fetches workout analytics for a user
+
+  static Future<Map<String, dynamic>?> getWorkoutAnalytics({
+    required String userId,
+  }) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$kBaseUrl/workout/analytics/$userId'),
+        headers: {'Content-Type': 'application/json'},
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        if (data['status'] == 'success') {
+          return data['analytics'] as Map<String, dynamic>;
+        }
+      }
+      print('[API ERROR] Analytics failed ${response.statusCode}: ${response.body}');
+      return null;
+    } catch (e) {
+      print('[API ERROR] Analytics request failed: $e');
+      return null;
+    }
+  }
+
 }
 
 

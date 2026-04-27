@@ -565,8 +565,10 @@ async def complete_user_workout(payload: CompleteWorkoutRequest):
 
         doc = {
             "user_id": _to_object_id(payload.user_id),
-            "plan_instance_id": plan_instance_id,
-            "completed_at": now,
+            "plan_instance_id": _to_object_id(plan_instance_id) if plan_instance_id else None,
+            # "plan_instance_id": plan_instance_id,
+            # "completed_at": now,
+            "date": now,
             "workout_key": str(workout_type),
             "workout_label": workout_label,
             "duration_minutes": int(duration),
@@ -574,6 +576,8 @@ async def complete_user_workout(payload: CompleteWorkoutRequest):
             "can_skip": wrapper.get("can_skip"),
             "workout_meta": workout_meta,
             "exercises": session_exercises,
+            "created_at": now,
+            "updated_at": now,
         }
 
         result = await sessions.insert_one(doc)
@@ -623,4 +627,133 @@ async def get_exercises(muscle_group: Optional[str] = None):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching exercises: {e}",
+        )
+
+# ----------------------------------------------------
+# Workout analytics
+# ----------------------------------------------------
+@app.get("/workout/analytics/{user_id}")
+async def get_workout_analytics(user_id: str = Path(...)):
+    """
+    Returns workout analytics for a user.
+    Analytics included:
+    - total completed workouts
+    - total weight lifted across all completed workouts
+    - total weight lifted per body group
+    - completed sets per body group
+    Body group mapping:
+    - chest -> chest
+    - back -> back
+    - biceps -> biceps
+    - triceps -> triceps
+    - shoulders -> shoulders
+    - quads/hamstrings/calves -> legs
+    """
+    try:
+        user_object_id = _to_object_id(user_id)
+        sessions_name = os.getenv(
+            "MONGODB_USER_WORKOUTS_COLLECTION",
+            "user_workout_sessions",
+        )
+        exercises_name = os.getenv(
+            "MONGODB_EXERCISE_COLLECTION",
+            "exercises",
+        )
+        sessions = db[sessions_name]
+        exercises_collection = db[exercises_name]
+        # Pull all completed workout sessions for this user
+        session_docs = await sessions.find({"user_id": user_object_id}).to_list(length=None)
+        total_completed_workouts = len(session_docs)
+        total_weight_lifted = 0.0
+        body_group_totals = {
+            "chest": {"total_weight_lifted": 0.0, "completed_sets": 0},
+            "back": {"total_weight_lifted": 0.0, "completed_sets": 0},
+            "biceps": {"total_weight_lifted": 0.0, "completed_sets": 0},
+            "triceps": {"total_weight_lifted": 0.0, "completed_sets": 0},
+            "legs": {"total_weight_lifted": 0.0, "completed_sets": 0},
+            "shoulders": {"total_weight_lifted": 0.0, "completed_sets": 0},
+        }
+        # Cache exercise_id -> body group so we do not query Mongo repeatedly
+        exercise_group_cache: Dict[str, Optional[str]] = {}
+        def normalize_body_group(primary_group: Optional[str]) -> Optional[str]:
+            if not primary_group:
+                return None
+            group = primary_group.lower().strip()
+            if group in {"quads", "hamstrings", "calves"}:
+                return "legs"
+            if group in {"chest", "back", "biceps", "triceps", "shoulders"}:
+                return group
+            return None
+        async def get_body_group_for_exercise(exercise_id: str) -> Optional[str]:
+            if exercise_id in exercise_group_cache:
+                return exercise_group_cache[exercise_id]
+            exercise_doc = await exercises_collection.find_one(
+                {"exercise_id": exercise_id},
+                {"primary_muscle_group": 1},
+            )
+            if not exercise_doc:
+                exercise_group_cache[exercise_id] = None
+                return None
+            body_group = normalize_body_group(
+                exercise_doc.get("primary_muscle_group")
+            )
+            exercise_group_cache[exercise_id] = body_group
+            return body_group
+        for session in session_docs:
+            performed_exercises = session.get("exercises", [])
+            if not isinstance(performed_exercises, list):
+                continue
+            for performed_exercise in performed_exercises:
+                if not isinstance(performed_exercise, dict):
+                    continue
+                exercise_id = performed_exercise.get("exercise_id")
+                if not exercise_id:
+                    continue
+                body_group = await get_body_group_for_exercise(str(exercise_id))
+                if body_group is None:
+                    continue
+                sets = performed_exercise.get("sets", [])
+                if not isinstance(sets, list):
+                    continue
+                for set_data in sets:
+                    if not isinstance(set_data, dict):
+                        continue
+                    # Support both current frontend shape and schema shape
+                    completed = set_data.get("completed")
+                    if completed is None:
+                        completed = set_data.get("is_completed", False)
+                    if completed is not True:
+                        continue
+                    weight = set_data.get("weight") or 0
+                    reps = set_data.get("reps") or 0
+                    try:
+                        weight = float(weight)
+                        reps = int(reps)
+                    except (TypeError, ValueError):
+                        continue
+                    lifted = weight * reps
+                    total_weight_lifted += lifted
+                    body_group_totals[body_group]["total_weight_lifted"] += lifted
+                    body_group_totals[body_group]["completed_sets"] += 1
+        return {
+            "status": "success",
+            "analytics": {
+                "total_completed_workouts": total_completed_workouts,
+                "total_weight_lifted": round(total_weight_lifted, 2),
+                "body_groups": {
+                    group: {
+                        "total_weight_lifted": round(values["total_weight_lifted"], 2),
+                        "completed_sets": values["completed_sets"],
+                    }
+                    for group, values in body_group_totals.items()
+                },
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[WORKOUT ANALYTICS ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching workout analytics: {e}",
         )
