@@ -27,6 +27,9 @@ DURATION_EXERCISE_COUNT = {
 
 def get_exercise_counts(duration: int) -> Dict[str, int]:
     """Get the number of exercises per tier based on workout duration."""
+    if duration is None:
+        duration = 60  # Default to 60 minutes if None
+    
     brackets = sorted(DURATION_EXERCISE_COUNT.keys())
     for bracket in brackets:
         if duration <= bracket:

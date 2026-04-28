@@ -1,6 +1,7 @@
 // lib/features/workout/exercise_detail_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:personal_trainer_app/features/home/home_shell.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
 import 'package:personal_trainer_app/features/workout/models/workout_state_models.dart';
 import 'package:personal_trainer_app/features/workout/workout_complete_screen.dart';
@@ -46,6 +47,18 @@ class ExerciseDetailScreen extends StatelessWidget {
               style: const TextStyle(fontSize: 16),
             ),
             elevation: 0,
+            actions: [
+              TextButton(
+                onPressed: () {
+                  homeShellKey.currentState?.switchToWorkoutTab();
+                  Navigator.popUntil(context, (route) => route.isFirst);
+                },
+                child: const Text(
+                  'Overview',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
           ),
           body: SingleChildScrollView(
             child: Column(

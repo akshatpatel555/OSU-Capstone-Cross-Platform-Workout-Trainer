@@ -197,13 +197,16 @@ class DatabaseInterface:
         # Get program_id from active plan's template_plan_id
         program_id = self._get_program_id_from_plan(user_id, survey)
         
+        if program_id is None:
+            program_id = 1  # Default to program 1
+        
         return UserData(
             user_id=str(user_doc["_id"]),
             name=survey.get("name", user_doc.get("display_name", "User")),
             experience_level=survey.get("experience_level", "intermediate").lower(),
             goals=goal_mapping.get(survey.get("goal"), "build muscle"),
             workout_location="gym",  # Default to gym, add to survey if needed
-            duration=survey.get("workout_duration_minutes", 60),
+            duration=survey.get("workout_duration_minutes") or 60,
             cardio_preference=survey.get("include_cardio", True),
             days_per_week=survey.get("workout_days_per_week", 4),
             program_id=program_id,
@@ -231,9 +234,9 @@ class DatabaseInterface:
         
         # Fallback: calculate from survey data
         return self._determine_program_id(
-            days_per_week=survey.get("workout_days_per_week", 4),
-            include_cardio=survey.get("include_cardio", True),
-            goal=survey.get("goal", "Build muscle")
+            days_per_week=survey.get("workout_days_per_week") or 4,
+            include_cardio=survey.get("include_cardio") if survey.get("include_cardio") is not None else True,
+            goal=survey.get("goal") or "Build muscle"
         )
     
     def _determine_program_id(
@@ -247,6 +250,14 @@ class DatabaseInterface:
         
         Fallback method when no active plan exists.
         """
+        # Handle None values
+        if days_per_week is None:
+            days_per_week = 4
+        if include_cardio is None:
+            include_cardio = True
+        if goal is None:
+            goal = "Build muscle"
+            
         if days_per_week <= 2:
             return 2 if include_cardio else 1
         elif days_per_week == 3:
@@ -272,7 +283,7 @@ class DatabaseInterface:
         
         sessions = self.db[USER_WORKOUTS_COLLECTION]
         count = sessions.count_documents({"user_id": ObjectId(user_id)})
-        return count
+        return count or 0  # Ensure it's never None
     
     def get_last_workout(self, user_id: str) -> Optional[Dict[str, Any]]:
         """

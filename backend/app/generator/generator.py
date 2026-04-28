@@ -102,7 +102,7 @@ class WorkoutGenerator:
                 experience_level=user_data.get("experience_level", "intermediate").lower(),
                 goals=user_data.get("goal", "general fitness"), 
                 workout_location=user_data.get("workout_location", "gym"),
-                duration=user_data.get("workout_duration_minutes", 60),  
+                duration=user_data.get("workout_duration_minutes") or 60,  
                 cardio_preference=user_data.get("include_cardio", True),  
                 days_per_week=user_data.get("workout_days_per_week", 4),  
                 program_id=user_data.get("program_id", 1),
