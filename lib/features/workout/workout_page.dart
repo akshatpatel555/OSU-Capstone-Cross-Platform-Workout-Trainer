@@ -18,51 +18,14 @@ class WorkoutPage extends StatefulWidget {
 
 class _WorkoutPageState extends State<WorkoutPage> {
   bool _isLoading = false;
-  late final PageController _pageController;
-
-  // Keyed by (exerciseIndex, setIndex) → controller for weight / reps.
-  // Built once when the workout starts and disposed with the widget.
-  final Map<(int, int), TextEditingController> _weightControllers = {};
-  final Map<(int, int), TextEditingController> _repsControllers = {};
 
   @override
   void initState() {
     super.initState();
-    final provider = context.read<WorkoutProvider>();
-    final savedIndex = provider.currentExerciseIndex;
-    _pageController = PageController(initialPage: savedIndex);
-    _buildControllers(provider.exercises);
-  }
-
-  /// Creates TextEditingControllers for every (exercise, set) pair,
-  /// pre-populated from any already-logged values in state.
-  void _buildControllers(List<ExerciseState> exercises) {
-    _disposeControllers();
-    for (var ei = 0; ei < exercises.length; ei++) {
-      final sets = exercises[ei].sets;
-      for (var si = 0; si < sets.length; si++) {
-        final s = sets[si];
-        _weightControllers[(ei, si)] = TextEditingController(
-          text: s.weight != null ? s.weight.toString() : '',
-        );
-        _repsControllers[(ei, si)] = TextEditingController(
-          text: s.reps != null ? s.reps.toString() : '',
-        );
-      }
-    }
-  }
-
-  void _disposeControllers() {
-    for (final c in _weightControllers.values) c.dispose();
-    for (final c in _repsControllers.values) c.dispose();
-    _weightControllers.clear();
-    _repsControllers.clear();
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
-    _disposeControllers();
     super.dispose();
   }
 
@@ -77,7 +40,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
     if (!mounted) return;
     if (result != null && result['status'] == 'success') {
       context.read<WorkoutProvider>().setWorkout(result['workout']);
-      _buildControllers(context.read<WorkoutProvider>().exercises);
     }
     setState(() => _isLoading = false);
   }
@@ -96,7 +58,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
     if (!mounted) return;
     if (result != null && result['status'] == 'success') {
       provider.setWorkout(result['workout']);
-      _buildControllers(provider.exercises);
     }
     setState(() => _isLoading = false);
   }
@@ -112,7 +73,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
     if (!mounted) return;
     if (result != null && result['status'] == 'success') {
       provider.setWorkout(result['workout']);
-      _buildControllers(provider.exercises);
     }
     setState(() => _isLoading = false);
   }
@@ -120,10 +80,15 @@ class _WorkoutPageState extends State<WorkoutPage> {
   void _startWorkout() {
     final provider = context.read<WorkoutProvider>();
     provider.startWorkout();
-    _buildControllers(provider.exercises);
-    if (_pageController.hasClients) {
-      _pageController.jumpToPage(0);
-    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExerciseDetailScreen(
+          exerciseIndex: 0,
+          onFinish: _completeAndFinishWorkout,
+        ),
+      ),
+    );
   }
 
   // ─── Exercise picker ──────────────────────────────────────────────────────
@@ -241,9 +206,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
         workoutPayload: payload!,
       );
 
-      final next = await WorkoutApiService.generateWorkout(
-        {'user_id': mongoUserId.trim()},
-      );
+      final next = await WorkoutApiService.generateWorkout({
+        'user_id': mongoUserId.trim(),
+      });
 
       if (!mounted) return;
 
@@ -282,8 +247,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
             children: [
               const Icon(Icons.fitness_center, size: 64, color: Colors.grey),
               const SizedBox(height: 16),
-              const Text('No workout generated yet',
-                  style: TextStyle(fontSize: 18)),
+              const Text(
+                'No workout generated yet',
+                style: TextStyle(fontSize: 18),
+              ),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: _isLoading ? null : _generateWorkout,
@@ -301,23 +268,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
       );
     }
 
-    final isWorkoutActive = active.status == WorkoutStatus.inProgress;
-    final exercises = active.exercises;
-    final currentIndex = active.currentExerciseIndex;
-
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          isWorkoutActive
-              ? "Exercise ${currentIndex + 1} of ${exercises.length}"
-              : "Workout Ready",
-        ),
+        title: const Text("Workout Ready"),
         backgroundColor: const Color.fromARGB(255, 52, 151, 61),
         foregroundColor: Colors.white,
       ),
-      body: isWorkoutActive
-          ? _buildPagedTrackingView(exercises, currentIndex)
-          : _buildStartView(active),
+      body: _buildStartView(active),
     );
   }
 
@@ -366,7 +323,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
                           style: TextButton.styleFrom(
                             foregroundColor: Colors.blueAccent,
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                           ),
                         ),
                       ],
@@ -387,12 +346,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
                               itemCount: exercises.length,
                               itemBuilder: (context, index) {
                                 final exercise = exercises[index];
-                                final thumb = (exercise.data['thumbnail_url'] ??
-                                        exercise.data['thumbnailUrl'] ??
-                                        exercise.data['thumbnail'] ??
-                                        '')
-                                    .toString()
-                                    .trim();
+                                final thumb =
+                                    (exercise.data['thumbnail_url'] ??
+                                            exercise.data['thumbnailUrl'] ??
+                                            exercise.data['thumbnail'] ??
+                                            '')
+                                        .toString()
+                                        .trim();
 
                                 return _EditableExerciseRow(
                                   index: index,
@@ -424,8 +384,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
           ElevatedButton(
             onPressed: exercises.isEmpty ? null : _startWorkout,
             style: ElevatedButton.styleFrom(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+              padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
             ),
             child: const Text("START WORKOUT"),
           ),
@@ -449,250 +408,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 child: const Text("Regenerate"),
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── Active tracking view (unchanged) ────────────────────────────────────
-
-  Widget _buildPagedTrackingView(
-      List<ExerciseState> exercises, int currentIndex) {
-    return Column(
-      children: [
-        LinearProgressIndicator(
-          value: exercises.isEmpty ? 0 : (currentIndex + 1) / exercises.length,
-          backgroundColor: Colors.grey[300],
-          color: Colors.blueAccent,
-          minHeight: 8,
-        ),
-        Expanded(
-          child: PageView.builder(
-            controller: _pageController,
-            physics: const NeverScrollableScrollPhysics(),
-            onPageChanged: (index) =>
-                context.read<WorkoutProvider>().setCurrentExercise(index),
-            itemCount: exercises.length,
-            itemBuilder: (context, index) =>
-                _buildExercisePage(exercises[index], index),
-          ),
-        ),
-        _buildNavigationButtons(exercises, currentIndex),
-      ],
-    );
-  }
-
-  Widget _buildExercisePage(ExerciseState exercise, int exerciseIndex) {
-    // Watch the provider so set-completion changes (checkbox) trigger a rebuild.
-    context.watch<WorkoutProvider>();
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            exercise.category.toUpperCase(),
-            style: const TextStyle(
-              color: Colors.blueAccent,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.5,
-            ),
-          ),
-          Text(
-            exercise.name,
-            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 30),
-          _buildSetHeader(),
-          Expanded(
-            child: ListView(
-              children: List.generate(
-                exercise.sets.length,
-                (setIndex) => _buildSetRow(exerciseIndex, setIndex),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNavigationButtons(
-      List<ExerciseState> exercises, int currentIndex) {
-    final bool isLastPage = currentIndex == exercises.length - 1;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              if (currentIndex > 0)
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _pageController.previousPage(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
-                    ),
-                    child: const Text("BACK"),
-                  ),
-                )
-              else
-                const Spacer(),
-              const SizedBox(width: 20),
-              Expanded(
-                flex: 2,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                        isLastPage ? Colors.green : Colors.blueAccent,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () {
-                    if (isLastPage) {
-                      // _finishWorkout();
-                      _completeAndFinishWorkout();
-                    } else {
-                      _pageController.nextPage(
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeInOut,
-                      );
-                    }
-                  },
-                  child: Text(isLastPage ? "FINISH WORKOUT" : "NEXT EXERCISE"),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-        ],
-      ),
-    );
-  }
-
-  /// Marks a set complete when both weight and reps are filled in,
-  /// and incomplete when either is cleared.
-  void _syncSetCompletion(
-      WorkoutProvider provider, int exerciseIndex, int setIndex) {
-    final key = (exerciseIndex, setIndex);
-    final hasWeight =
-        (_weightControllers[key]?.text ?? '').trim().isNotEmpty;
-    final hasReps = (_repsControllers[key]?.text ?? '').trim().isNotEmpty;
-    final shouldBeComplete = hasWeight && hasReps;
-    final isComplete =
-        provider.exercises[exerciseIndex].sets[setIndex].isCompleted;
-    if (shouldBeComplete != isComplete) {
-      provider.toggleSetComplete(exerciseIndex, setIndex);
-    }
-  }
-
-  Widget _buildSetHeader() {
-    return const Padding(
-      padding: EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          Expanded(
-              flex: 1,
-              child: Text("SET",
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, color: Colors.grey))),
-          Expanded(
-              flex: 2,
-              child: Text("WEIGHT",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, color: Colors.grey))),
-          Expanded(
-              flex: 2,
-              child: Text("REPS",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, color: Colors.grey))),
-
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSetRow(int exerciseIndex, int setIndex) {
-    final provider = context.read<WorkoutProvider>();
-    final setNum = setIndex + 1;
-    final key = (exerciseIndex, setIndex);
-    final weightCtrl = _weightControllers[key];
-    final repsCtrl = _repsControllers[key];
-
-    // Guard: controllers missing means the workout was just loaded without
-    // _buildControllers being called yet (e.g. app resumed). Build them now.
-    if (weightCtrl == null || repsCtrl == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _buildControllers(provider.exercises));
-      });
-      return const SizedBox.shrink();
-    }
-
-    final isCompleted =
-        provider.exercises[exerciseIndex].sets[setIndex].isCompleted;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        children: [
-          // ── Set number ──────────────────────────────────────────────────────
-          Expanded(
-            flex: 1,
-            child: CircleAvatar(
-              radius: 15,
-              backgroundColor: isCompleted
-                  ? Colors.green.withOpacity(0.2)
-                  : Colors.blueAccent.withOpacity(0.1),
-              child: Text("$setNum", style: const TextStyle(fontSize: 12)),
-            ),
-          ),
-          const SizedBox(width: 10),
-
-          // ── Weight ──────────────────────────────────────────────────────────
-          Expanded(
-            flex: 2,
-            child: TextField(
-              controller: weightCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              textAlign: TextAlign.center,
-              decoration: InputDecoration(
-                hintText: "0",
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onChanged: (val) {
-                final parsed = double.tryParse(val);
-                provider.updateSet(exerciseIndex, setIndex, weight: parsed);
-                _syncSetCompletion(provider, exerciseIndex, setIndex);
-              },
-            ),
-          ),
-          const SizedBox(width: 10),
-
-          // ── Reps ────────────────────────────────────────────────────────────
-          Expanded(
-            flex: 2,
-            child: TextField(
-              controller: repsCtrl,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              decoration: InputDecoration(
-                hintText: "0",
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onChanged: (val) {
-                final parsed = int.tryParse(val);
-                provider.updateSet(exerciseIndex, setIndex, reps: parsed);
-                _syncSetCompletion(provider, exerciseIndex, setIndex);
-              },
-            ),
           ),
         ],
       ),
@@ -761,10 +476,7 @@ class _EditableExerciseRow extends StatelessWidget {
 // Calls [onPicked] with the selected exercise map and dismisses itself.
 // =============================================================================
 class _ExercisePickerSheet extends StatefulWidget {
-  const _ExercisePickerSheet({
-    required this.exercises,
-    required this.onPicked,
-  });
+  const _ExercisePickerSheet({required this.exercises, required this.onPicked});
 
   final List<Map<String, dynamic>> exercises;
   final void Function(Map<String, dynamic>) onPicked;
@@ -780,9 +492,11 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
     if (_query.isEmpty) return widget.exercises;
     final q = _query.toLowerCase();
     return widget.exercises
-        .where((e) =>
-            (e['name'] ?? '').toString().toLowerCase().contains(q) ||
-            (e['muscle_group'] ?? '').toString().toLowerCase().contains(q))
+        .where(
+          (e) =>
+              (e['name'] ?? '').toString().toLowerCase().contains(q) ||
+              (e['muscle_group'] ?? '').toString().toLowerCase().contains(q),
+        )
         .toList();
   }
 
@@ -826,9 +540,12 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                   hintText: 'Search by name or muscle group…',
                   prefixIcon: const Icon(Icons.search),
                   border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  contentPadding:
-                      const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 12,
+                  ),
                 ),
                 onChanged: (v) => setState(() => _query = v),
               ),
@@ -841,18 +558,13 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                     : ListView.separated(
                         controller: scrollController,
                         itemCount: _filtered.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(height: 1),
+                        separatorBuilder: (_, __) => const Divider(height: 1),
                         itemBuilder: (_, i) {
                           final ex = _filtered[i];
-                          final name =
-                              ex['name']?.toString() ?? 'Unknown';
-                          final group =
-                              ex['muscle_group']?.toString() ?? '';
-                          final tier =
-                              ex['exercise_tier']?.toString() ?? '';
-                          final thumb =
-                              ex['thumbnail_url']?.toString() ?? '';
+                          final name = ex['name']?.toString() ?? 'Unknown';
+                          final group = ex['muscle_group']?.toString() ?? '';
+                          final tier = ex['exercise_tier']?.toString() ?? '';
+                          final thumb = ex['thumbnail_url']?.toString() ?? '';
 
                           return ListTile(
                             leading: thumb.isNotEmpty
@@ -863,9 +575,10 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                                       width: 48,
                                       height: 48,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) =>
-                                          const Icon(Icons.fitness_center,
-                                              size: 40),
+                                      errorBuilder: (_, __, ___) => const Icon(
+                                        Icons.fitness_center,
+                                        size: 40,
+                                      ),
                                     ),
                                   )
                                 : const Icon(Icons.fitness_center, size: 40),
@@ -876,7 +589,9 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                                 if (tier.isNotEmpty) tier,
                               ].join(' · '),
                               style: const TextStyle(
-                                  fontSize: 12, color: Colors.grey),
+                                fontSize: 12,
+                                color: Colors.grey,
+                              ),
                             ),
                             onTap: () {
                               widget.onPicked(ex);

@@ -1,6 +1,7 @@
 // lib/features/workout/exercise_detail_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:personal_trainer_app/features/home/home_shell.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
 import 'package:personal_trainer_app/features/workout/models/workout_state_models.dart';
 import 'package:personal_trainer_app/features/workout/workout_complete_screen.dart';
@@ -46,6 +47,18 @@ class ExerciseDetailScreen extends StatelessWidget {
               style: const TextStyle(fontSize: 16),
             ),
             elevation: 0,
+            actions: [
+              TextButton(
+                onPressed: () {
+                  homeShellKey.currentState?.switchToWorkoutTab();
+                  Navigator.popUntil(context, (route) => route.isFirst);
+                },
+                child: const Text(
+                  'Overview',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
           ),
           body: SingleChildScrollView(
             child: Column(
@@ -70,12 +83,13 @@ class ExerciseDetailScreen extends StatelessWidget {
   }
 
   Widget _buildHeroSection(ExerciseState exerciseState) {
-    final thumbUrl = (exerciseState.data['thumbnail_url'] ??
-            exerciseState.data['thumbnailUrl'] ??
-            exerciseState.data['thumbnail'] ??
-            '')
-        .toString()
-        .trim();
+    final thumbUrl =
+        (exerciseState.data['thumbnail_url'] ??
+                exerciseState.data['thumbnailUrl'] ??
+                exerciseState.data['thumbnail'] ??
+                '')
+            .toString()
+            .trim();
     final hasThumb = thumbUrl.isNotEmpty;
 
     return Container(
@@ -102,10 +116,11 @@ class ExerciseDetailScreen extends StatelessWidget {
     final category = exerciseState.category.toUpperCase();
     final targetSets = (exerciseState.data['sets'] as num?)?.toInt() ?? 3;
     final targetReps = exerciseState.data['reps']?.toString() ?? '10';
-    final description = (exerciseState.data['description'] ??
-            exerciseState.data['instructions'] ??
-            '')
-        .toString();
+    final description =
+        (exerciseState.data['description'] ??
+                exerciseState.data['instructions'] ??
+                '')
+            .toString();
 
     return Padding(
       padding: const EdgeInsets.all(20),
@@ -189,8 +204,10 @@ class ExerciseDetailScreen extends StatelessWidget {
         children: [
           Icon(icon, size: 16, color: const Color.fromARGB(255, 52, 151, 61)),
           const SizedBox(width: 6),
-          Text(label,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
         ],
       ),
     );
@@ -224,37 +241,43 @@ class ExerciseDetailScreen extends StatelessWidget {
               children: [
                 const SizedBox(width: 40),
                 Expanded(
-                  child: Text('WEIGHT (lbs)',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey[500],
-                          letterSpacing: 0.8)),
+                  child: Text(
+                    'WEIGHT (lbs)',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey[500],
+                      letterSpacing: 0.8,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text('REPS',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey[500],
-                          letterSpacing: 0.8)),
+                  child: Text(
+                    'REPS',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey[500],
+                      letterSpacing: 0.8,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 40),
               ],
             ),
           ),
           ...sets.asMap().entries.map(
-                (entry) => _SetRow(
-                  setIndex: entry.key,
-                  loggedSet: entry.value,
-                  targetReps: targetReps,
-                  exerciseIndex: exerciseIndex,
-                  provider: provider,
-                ),
-              ),
+            (entry) => _SetRow(
+              setIndex: entry.key,
+              loggedSet: entry.value,
+              targetReps: targetReps,
+              exerciseIndex: exerciseIndex,
+              provider: provider,
+            ),
+          ),
         ],
       ),
     );
@@ -267,6 +290,9 @@ class ExerciseDetailScreen extends StatelessWidget {
     int totalExercises,
   ) {
     final allLogged = exerciseState.isFullyLogged;
+    final hasAnyEntry = exerciseState.sets.any(
+      (set) => set.weight != null || set.reps != null,
+    );
     final isLast = exerciseIndex == totalExercises - 1;
 
     return Container(
@@ -294,18 +320,57 @@ class ExerciseDetailScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          ElevatedButton(
-            onPressed: allLogged
-                ? () async {
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: exerciseIndex > 0
+                      ? () {
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ExerciseDetailScreen(
+                                exerciseIndex: exerciseIndex - 1,
+                                onFinish: onFinish,
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: exerciseIndex > 0
+                        ? const Color.fromARGB(255, 52, 151, 61)
+                        : Colors.grey,
+                    side: BorderSide(
+                      color: exerciseIndex > 0
+                          ? const Color.fromARGB(255, 52, 151, 61)
+                          : Colors.grey[300]!,
+                    ),
+                    disabledForegroundColor: Colors.grey,
+                    minimumSize: const Size(double.infinity, 52),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    '← Back',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: () async {
                     if (isLast) {
-                      // Run the full completion flow (API call + next workout
-                      // generation) before navigating to the complete screen.
                       await onFinish?.call();
                       if (context.mounted) {
                         Navigator.pushReplacement(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => const WorkoutCompleteScreen()),
+                            builder: (_) => const WorkoutCompleteScreen(),
+                          ),
                         );
                       }
                     } else {
@@ -314,33 +379,40 @@ class ExerciseDetailScreen extends StatelessWidget {
                         MaterialPageRoute(
                           builder: (_) => ExerciseDetailScreen(
                             exerciseIndex: exerciseIndex + 1,
-                            // Pass the callback down so every screen in the
-                            // chain has access to it.
                             onFinish: onFinish,
                           ),
                         ),
                       );
                     }
-                  }
-                : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                  isLast ? Colors.green : const Color.fromARGB(255, 52, 151, 61),
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: Colors.grey[300],
-              minimumSize: const Size(double.infinity, 52),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isLast
+                        ? Colors.green
+                        : const Color.fromARGB(255, 52, 151, 61),
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: Colors.grey[300],
+                    minimumSize: const Size(double.infinity, 52),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: Text(
+                    allLogged
+                        ? (isLast ? 'Finish Workout 🎉' : 'Next Exercise →')
+                        : (isLast
+                              ? 'Finish Workout 🎉'
+                              : (hasAnyEntry
+                                    ? 'Next Exercise →'
+                                    : 'Skip Exercise →')),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
-              elevation: 0,
-            ),
-            child: Text(
-              allLogged
-                  ? (isLast ? 'Finish Workout 🎉' : 'Next Exercise →')
-                  : 'Complete all sets to continue',
-              style:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
+            ],
           ),
         ],
       ),
@@ -372,6 +444,7 @@ class _SetRow extends StatefulWidget {
 class _SetRowState extends State<_SetRow> {
   late final TextEditingController _weightCtrl;
   late final TextEditingController _repsCtrl;
+  late final FocusNode _repsFocusNode;
 
   @override
   void initState() {
@@ -382,12 +455,20 @@ class _SetRowState extends State<_SetRow> {
     _repsCtrl = TextEditingController(
       text: widget.loggedSet.reps?.toString() ?? '',
     );
+    _repsFocusNode = FocusNode()
+      ..addListener(() {
+        if (!_repsFocusNode.hasFocus) {
+          _commitToProvider();
+          _attemptAutoComplete();
+        }
+      });
   }
 
   @override
   void dispose() {
     _weightCtrl.dispose();
     _repsCtrl.dispose();
+    _repsFocusNode.dispose();
     super.dispose();
   }
 
@@ -400,6 +481,19 @@ class _SetRowState extends State<_SetRow> {
       weight: weight,
       reps: reps,
     );
+  }
+
+  void _attemptAutoComplete() {
+    final weight = double.tryParse(_weightCtrl.text);
+    final reps = int.tryParse(_repsCtrl.text);
+    final shouldBeComplete = weight != null && reps != null;
+    final isCurrentlyComplete = widget.loggedSet.isCompleted;
+
+    if (shouldBeComplete && !isCurrentlyComplete) {
+      widget.provider.toggleSetComplete(widget.exerciseIndex, widget.setIndex);
+    } else if (!shouldBeComplete && isCurrentlyComplete) {
+      widget.provider.toggleSetComplete(widget.exerciseIndex, widget.setIndex);
+    }
   }
 
   @override
@@ -440,11 +534,22 @@ class _SetRowState extends State<_SetRow> {
           Expanded(
             child: TextField(
               controller: _weightCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              textInputAction: TextInputAction.next,
               textAlign: TextAlign.center,
               enabled: !isCompleted,
               onChanged: (_) => _commitToProvider(),
+              onEditingComplete: () {
+                _commitToProvider();
+                _attemptAutoComplete();
+                FocusScope.of(context).nextFocus();
+              },
+              onSubmitted: (_) {
+                _commitToProvider();
+                _attemptAutoComplete();
+              },
               decoration: _inputDecoration('0'),
             ),
           ),
@@ -452,29 +557,30 @@ class _SetRowState extends State<_SetRow> {
           Expanded(
             child: TextField(
               controller: _repsCtrl,
+              focusNode: _repsFocusNode,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
               textAlign: TextAlign.center,
               enabled: !isCompleted,
               onChanged: (_) => _commitToProvider(),
+              onEditingComplete: () {
+                _commitToProvider();
+                _attemptAutoComplete();
+              },
+              onSubmitted: (_) {
+                _commitToProvider();
+                _attemptAutoComplete();
+              },
               decoration: _inputDecoration(widget.targetReps),
             ),
           ),
           SizedBox(
             width: 40,
-            child: IconButton(
-              icon: Icon(
-                isCompleted ? Icons.check_circle : Icons.check_circle_outline,
-                color: isCompleted
-                    ? const Color.fromARGB(255, 52, 151, 61)
-                    : Colors.grey[400],
-              ),
-              onPressed: () {
-                _commitToProvider();
-                widget.provider.toggleSetComplete(
-                  widget.exerciseIndex,
-                  widget.setIndex,
-                );
-              },
+            child: Icon(
+              isCompleted ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: isCompleted
+                  ? const Color.fromARGB(255, 52, 151, 61)
+                  : Colors.grey[300],
             ),
           ),
         ],
@@ -503,9 +609,7 @@ class _SetRowState extends State<_SetRow> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(
-          color: Color.fromARGB(255, 52, 151, 61),
-        ),
+        borderSide: const BorderSide(color: Color.fromARGB(255, 52, 151, 61)),
       ),
     );
   }

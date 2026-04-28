@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from bson import ObjectId
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
-from backend.database import db
+from ..database import db
 from .models import LoginRequest, LoginResponse, Workout, WorkoutCreate
 from .data import list_workouts, add_workout
 from .generator.generator import generate_workout

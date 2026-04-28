@@ -25,7 +25,6 @@ class _WelcomePageState extends State<WelcomePage> {
   //   "user_id": "697a88311c0134d52db51bfa",
   // };
 
-
   Map<String, dynamic>? _surveyData;
   bool _loadingSurveyData = true;
 
@@ -70,9 +69,7 @@ class _WelcomePageState extends State<WelcomePage> {
   // }
   Map<String, dynamic> _buildUserData() {
     final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
-    return {
-      "user_id": mongoUserId,
-    };
+    return {"user_id": mongoUserId};
   }
 
   Future<void> _generateWorkout() async {
@@ -96,7 +93,8 @@ class _WelcomePageState extends State<WelcomePage> {
     if (mongoUserId == null || mongoUserId.isEmpty) {
       setState(() {
         _isLoading = false;
-        _errorMessage = "Missing Mongo user id. Please log out and log back in.";
+        _errorMessage =
+            "Missing Mongo user id. Please log out and log back in.";
       });
       return;
     }
@@ -150,7 +148,6 @@ class _WelcomePageState extends State<WelcomePage> {
     final workoutDurationMinutes = _surveyData?['workoutDurationMinutes'] ?? 60;
     final includeCardio = _surveyData?['includeCardio'] ?? false;
     final workoutDaysPerWeek = _surveyData?['workoutDaysPerWeek'] ?? 3;
-    final hasWorkout = context.watch<WorkoutProvider>().hasWorkout;
 
     return Center(
       child: Column(
