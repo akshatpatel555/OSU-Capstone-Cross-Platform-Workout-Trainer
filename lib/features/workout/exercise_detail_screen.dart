@@ -277,6 +277,9 @@ class ExerciseDetailScreen extends StatelessWidget {
     int totalExercises,
   ) {
     final allLogged = exerciseState.isFullyLogged;
+    final hasAnyEntry = exerciseState.sets.any(
+      (set) => set.weight != null || set.reps != null,
+    );
     final isLast = exerciseIndex == totalExercises - 1;
 
     return Container(
@@ -346,35 +349,29 @@ class ExerciseDetailScreen extends StatelessWidget {
               Expanded(
                 flex: 2,
                 child: ElevatedButton(
-                  onPressed: allLogged
-                      ? () async {
-                          if (isLast) {
-                            // Run the full completion flow (API call + next workout
-                            // generation) before navigating to the complete screen.
-                            await onFinish?.call();
-                            if (context.mounted) {
-                              Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const WorkoutCompleteScreen(),
-                                ),
-                              );
-                            }
-                          } else {
-                            Navigator.pushReplacement(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ExerciseDetailScreen(
-                                  exerciseIndex: exerciseIndex + 1,
-                                  // Pass the callback down so every screen in the
-                                  // chain has access to it.
-                                  onFinish: onFinish,
-                                ),
-                              ),
-                            );
-                          }
-                        }
-                      : null,
+                  onPressed: () async {
+                    if (isLast) {
+                      await onFinish?.call();
+                      if (context.mounted) {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const WorkoutCompleteScreen(),
+                          ),
+                        );
+                      }
+                    } else {
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ExerciseDetailScreen(
+                            exerciseIndex: exerciseIndex + 1,
+                            onFinish: onFinish,
+                          ),
+                        ),
+                      );
+                    }
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isLast
                         ? Colors.green
@@ -390,7 +387,11 @@ class ExerciseDetailScreen extends StatelessWidget {
                   child: Text(
                     allLogged
                         ? (isLast ? 'Finish Workout 🎉' : 'Next Exercise →')
-                        : 'Complete all sets to continue',
+                        : (isLast
+                              ? 'Finish Workout 🎉'
+                              : (hasAnyEntry
+                                    ? 'Next Exercise →'
+                                    : 'Skip Exercise →')),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -430,6 +431,7 @@ class _SetRow extends StatefulWidget {
 class _SetRowState extends State<_SetRow> {
   late final TextEditingController _weightCtrl;
   late final TextEditingController _repsCtrl;
+  late final FocusNode _repsFocusNode;
 
   @override
   void initState() {
@@ -440,12 +442,20 @@ class _SetRowState extends State<_SetRow> {
     _repsCtrl = TextEditingController(
       text: widget.loggedSet.reps?.toString() ?? '',
     );
+    _repsFocusNode = FocusNode()
+      ..addListener(() {
+        if (!_repsFocusNode.hasFocus) {
+          _commitToProvider();
+          _attemptAutoComplete();
+        }
+      });
   }
 
   @override
   void dispose() {
     _weightCtrl.dispose();
     _repsCtrl.dispose();
+    _repsFocusNode.dispose();
     super.dispose();
   }
 
@@ -458,15 +468,17 @@ class _SetRowState extends State<_SetRow> {
       weight: weight,
       reps: reps,
     );
+  }
 
-    // Auto-complete the set when both weight and reps are filled
+  void _attemptAutoComplete() {
+    final weight = double.tryParse(_weightCtrl.text);
+    final reps = int.tryParse(_repsCtrl.text);
     final shouldBeComplete = weight != null && reps != null;
     final isCurrentlyComplete = widget.loggedSet.isCompleted;
 
     if (shouldBeComplete && !isCurrentlyComplete) {
       widget.provider.toggleSetComplete(widget.exerciseIndex, widget.setIndex);
     } else if (!shouldBeComplete && isCurrentlyComplete) {
-      // Uncheck if user clears either field
       widget.provider.toggleSetComplete(widget.exerciseIndex, widget.setIndex);
     }
   }
@@ -512,9 +524,19 @@ class _SetRowState extends State<_SetRow> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              textInputAction: TextInputAction.next,
               textAlign: TextAlign.center,
               enabled: !isCompleted,
               onChanged: (_) => _commitToProvider(),
+              onEditingComplete: () {
+                _commitToProvider();
+                _attemptAutoComplete();
+                FocusScope.of(context).nextFocus();
+              },
+              onSubmitted: (_) {
+                _commitToProvider();
+                _attemptAutoComplete();
+              },
               decoration: _inputDecoration('0'),
             ),
           ),
@@ -522,10 +544,20 @@ class _SetRowState extends State<_SetRow> {
           Expanded(
             child: TextField(
               controller: _repsCtrl,
+              focusNode: _repsFocusNode,
               keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
               textAlign: TextAlign.center,
               enabled: !isCompleted,
               onChanged: (_) => _commitToProvider(),
+              onEditingComplete: () {
+                _commitToProvider();
+                _attemptAutoComplete();
+              },
+              onSubmitted: (_) {
+                _commitToProvider();
+                _attemptAutoComplete();
+              },
               decoration: _inputDecoration(widget.targetReps),
             ),
           ),
