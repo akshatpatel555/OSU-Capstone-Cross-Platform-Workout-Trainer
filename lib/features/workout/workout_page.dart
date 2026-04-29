@@ -44,12 +44,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
     setState(() => _isLoading = false);
   }
 
-  /// Regenerates the current workout type by passing the current program day
-  /// back as an override — push stays push, pull stays pull, etc.
   Future<void> _regenerateWorkout() async {
     setState(() => _isLoading = true);
     final provider = context.read<WorkoutProvider>();
-    // programDay is 1-indexed; subtract 1 to land on the same program position.
     final currentDay = (provider.activeWorkout?.programDay ?? 1) - 1;
     final result = await WorkoutApiService.generateWorkout(
       _buildUserData(),
@@ -93,11 +90,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   // ─── Exercise picker ──────────────────────────────────────────────────────
 
-  /// Opens the exercise picker bottom sheet.
-  /// If [swapIndex] is non-null, the chosen exercise replaces that slot.
-  /// If null, the chosen exercise is appended to the list.
   Future<void> _openExercisePicker({int? swapIndex}) async {
-    // Fetch exercise list from the backend.
     final exercises = await WorkoutApiService.getExercises();
 
     if (!mounted) return;
@@ -134,7 +127,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
   void _deleteExercise(int index, String name) {
     final provider = context.read<WorkoutProvider>();
 
-    // Capture a copy of the exercise before removing it so we can undo.
     final removedData = Map<String, dynamic>.from(
       provider.exercises[index].data,
     );
@@ -149,12 +141,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () {
-              // Re-insert at the same position.
               final p = context.read<WorkoutProvider>();
               p.addExercise(removedData);
-              // addExercise always appends; if order matters we'd need
-              // an insertExercise(index, map) — add that to WorkoutProvider
-              // if position preservation becomes a requirement.
             },
           ),
         ),
@@ -168,7 +156,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final active = provider.activeWorkout;
     if (active == null) return null;
 
-    // Build "logged_exercises" from your UI state model (even if weight/reps are null today).
     final loggedExercises = active.exercises.map((ex) {
       final exId = (ex.data['exercise_id'] ?? ex.data['id'])?.toString();
       return {
@@ -188,7 +175,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     return {
       'workout': {
         ...active.workoutMeta,
-        'logged_exercises': loggedExercises, // <-- what backend prefers
+        'logged_exercises': loggedExercises,
       },
       'program_day': active.programDay,
       'can_skip': active.canSkip,
@@ -212,24 +199,25 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
       if (!mounted) return;
 
-      if (next != null && next['status'] == 'success') {
-        context.read<WorkoutProvider>().setWorkout(next['workout']);
-      } else {
-        context.read<WorkoutProvider>().clearWorkout();
-      }
-
+      // Navigate first so complete screen reads the finished workout stats
       Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()),
       );
+
+      // Delay next workout load until after complete screen has built
+      Future.delayed(const Duration(milliseconds: 100), () {
+        if (!mounted) return;
+        if (next != null && next['status'] == 'success') {
+          context.read<WorkoutProvider>().setWorkout(next['workout']);
+        } else {
+          context.read<WorkoutProvider>().clearWorkout();
+        }
+      });
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
-  // void _finishWorkout() {
-  //   context.read<WorkoutProvider>().finishWorkout();
-  // }
 
   // ─── Build ────────────────────────────────────────────────────────────────
 
@@ -250,7 +238,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Icon with background circle
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
@@ -337,6 +324,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Widget _buildStartView(ActiveWorkout active) {
     final exercises = active.exercises;
     final meta = active.workoutMeta;
+    final isInProgress = active.status == WorkoutStatus.inProgress;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -344,7 +332,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           const SizedBox(height: 20),
-          // Workout type header with icon
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -405,7 +392,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
                           fontSize: 16,
                         ),
                       ),
-                      // Add exercise button
                       TextButton.icon(
                         onPressed: () => _openExercisePicker(),
                         icon: const Icon(Icons.add, size: 18),
@@ -480,24 +466,59 @@ class _WorkoutPageState extends State<WorkoutPage> {
             ),
           ),
           const SizedBox(height: 24),
+
+          // ── Start / Resume button ─────────────────────────────────────
           SizedBox(
             width: double.infinity,
             height: 56,
-            child: ElevatedButton.icon(
-              onPressed: exercises.isEmpty ? null : _startWorkout,
-              icon: const Icon(Icons.play_arrow),
-              label: const Text(
-                'START WORKOUT',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color.fromARGB(255, 52, 151, 61),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
+            child: isInProgress
+                ? ElevatedButton.icon(
+                    onPressed: exercises.isEmpty ? null : () {
+                      final resumeIndex = context
+                          .read<WorkoutProvider>()
+                          .currentExerciseIndex;
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ExerciseDetailScreen(
+                            exerciseIndex: resumeIndex,
+                            onFinish: _completeAndFinishWorkout,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text(
+                      'RESUME WORKOUT',
+                      style: TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          const Color.fromARGB(255, 52, 151, 61),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  )
+                : ElevatedButton.icon(
+                    onPressed: exercises.isEmpty ? null : _startWorkout,
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text(
+                      'START WORKOUT',
+                      style: TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          const Color.fromARGB(255, 52, 151, 61),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
           ),
           const SizedBox(height: 16),
           Row(
@@ -578,7 +599,6 @@ class _InfoChip extends StatelessWidget {
 
 // =============================================================================
 // _EditableExerciseRow
-// A single exercise row in the overview list with swap + delete actions.
 // =============================================================================
 class _EditableExerciseRow extends StatelessWidget {
   const _EditableExerciseRow({
@@ -599,26 +619,45 @@ class _EditableExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLogged = exercise.isFullyLogged;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
-          // Existing ExerciseCard takes up the bulk of the row.
           Expanded(
-            child: ExerciseCard(
-              title: "${index + 1}. ${exercise.name}",
-              thumbnailUrl: thumbnailUrl,
-              onTap: onTap,
+            child: Container(
+              decoration: isLogged
+                  ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color.fromARGB(255, 52, 151, 61),
+                        width: 1.5,
+                      ),
+                    )
+                  : null,
+              child: ExerciseCard(
+                title: "${index + 1}. ${exercise.name}",
+                thumbnailUrl: thumbnailUrl,
+                onTap: onTap,
+              ),
             ),
           ),
-          // Swap button
+          if (isLogged)
+            const Padding(
+              padding: EdgeInsets.only(right: 4),
+              child: Icon(
+                Icons.check_circle,
+                color: Color.fromARGB(255, 52, 151, 61),
+                size: 22,
+              ),
+            ),
           IconButton(
             tooltip: 'Swap exercise',
             icon: const Icon(Icons.swap_horiz, color: Colors.blueAccent),
             onPressed: onSwap,
             visualDensity: VisualDensity.compact,
           ),
-          // Delete button
           IconButton(
             tooltip: 'Remove exercise',
             icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
@@ -633,8 +672,6 @@ class _EditableExerciseRow extends StatelessWidget {
 
 // =============================================================================
 // _ExercisePickerSheet
-// Bottom sheet that lists all available exercises with a search filter.
-// Calls [onPicked] with the selected exercise map and dismisses itself.
 // =============================================================================
 class _ExercisePickerSheet extends StatefulWidget {
   const _ExercisePickerSheet({required this.exercises, required this.onPicked});
@@ -674,7 +711,6 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Handle ────────────────────────────────────────────────────
               Center(
                 child: Container(
                   width: 40,
@@ -686,15 +722,11 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-
-              // ── Title ─────────────────────────────────────────────────────
               const Text(
                 'Pick an exercise',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 10),
-
-              // ── Search field ──────────────────────────────────────────────
               TextField(
                 autofocus: true,
                 decoration: InputDecoration(
@@ -711,8 +743,6 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                 onChanged: (v) => setState(() => _query = v),
               ),
               const SizedBox(height: 8),
-
-              // ── Results ───────────────────────────────────────────────────
               Expanded(
                 child: _filtered.isEmpty
                     ? const Center(child: Text('No exercises found.'))
