@@ -44,12 +44,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
     setState(() => _isLoading = false);
   }
 
-  /// Regenerates the current workout type by passing the current program day
-  /// back as an override — push stays push, pull stays pull, etc.
   Future<void> _regenerateWorkout() async {
     setState(() => _isLoading = true);
     final provider = context.read<WorkoutProvider>();
-    // programDay is 1-indexed; subtract 1 to land on the same program position.
     final currentDay = (provider.activeWorkout?.programDay ?? 1) - 1;
     final result = await WorkoutApiService.generateWorkout(
       _buildUserData(),
@@ -93,11 +90,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   // ─── Exercise picker ──────────────────────────────────────────────────────
 
-  /// Opens the exercise picker bottom sheet.
-  /// If [swapIndex] is non-null, the chosen exercise replaces that slot.
-  /// If null, the chosen exercise is appended to the list.
   Future<void> _openExercisePicker({int? swapIndex}) async {
-    // Fetch exercise list from the backend.
     final exercises = await WorkoutApiService.getExercises();
 
     if (!mounted) return;
@@ -134,7 +127,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
   void _deleteExercise(int index, String name) {
     final provider = context.read<WorkoutProvider>();
 
-    // Capture a copy of the exercise before removing it so we can undo.
     final removedData = Map<String, dynamic>.from(
       provider.exercises[index].data,
     );
@@ -149,12 +141,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () {
-              // Re-insert at the same position.
               final p = context.read<WorkoutProvider>();
               p.addExercise(removedData);
-              // addExercise always appends; if order matters we'd need
-              // an insertExercise(index, map) — add that to WorkoutProvider
-              // if position preservation becomes a requirement.
             },
           ),
         ),
@@ -168,7 +156,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final active = provider.activeWorkout;
     if (active == null) return null;
 
-    // Build "logged_exercises" from your UI state model (even if weight/reps are null today).
     final loggedExercises = active.exercises.map((ex) {
       final exId = (ex.data['exercise_id'] ?? ex.data['id'])?.toString();
       return {
@@ -188,7 +175,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     return {
       'workout': {
         ...active.workoutMeta,
-        'logged_exercises': loggedExercises, // <-- what backend prefers
+        'logged_exercises': loggedExercises,
       },
       'program_day': active.programDay,
       'can_skip': active.canSkip,
@@ -211,25 +198,22 @@ class _WorkoutPageState extends State<WorkoutPage> {
       });
 
       if (!mounted) return;
+   // Navigate first so complete screen reads the finished workout stats
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()),
+    );
 
-      if (next != null && next['status'] == 'success') {
-        context.read<WorkoutProvider>().setWorkout(next['workout']);
-      } else {
-        context.read<WorkoutProvider>().clearWorkout();
-      }
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+    // Then load the next workout in the background
+    if (next != null && next['status'] == 'success') {
+      context.read<WorkoutProvider>().setWorkout(next['workout']);
+    } else {
+      context.read<WorkoutProvider>().clearWorkout();
     }
+  } finally {
+    if (mounted) setState(() => _isLoading = false);
   }
-
-  // void _finishWorkout() {
-  //   context.read<WorkoutProvider>().finishWorkout();
-  // }
+}
 
   // ─── Build ────────────────────────────────────────────────────────────────
 
@@ -283,6 +267,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Widget _buildStartView(ActiveWorkout active) {
     final exercises = active.exercises;
     final meta = active.workoutMeta;
+    final isInProgress = active.status == WorkoutStatus.inProgress; // NEW
 
     return Center(
       child: Column(
@@ -315,7 +300,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
                           'Exercises (${exercises.length})',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        // Add exercise button
                         TextButton.icon(
                           onPressed: () => _openExercisePicker(),
                           icon: const Icon(Icons.add, size: 18),
@@ -381,13 +365,43 @@ class _WorkoutPageState extends State<WorkoutPage> {
             ),
           ),
           const SizedBox(height: 24),
-          ElevatedButton(
-            onPressed: exercises.isEmpty ? null : _startWorkout,
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+
+          // ── Start / Resume button ────────────────────────────────────── NEW
+          if (isInProgress)
+            ElevatedButton.icon(
+              onPressed: exercises.isEmpty ? null : () {
+                final resumeIndex = context
+                    .read<WorkoutProvider>()
+                    .currentExerciseIndex;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ExerciseDetailScreen(
+                      exerciseIndex: resumeIndex,
+                      onFinish: _completeAndFinishWorkout,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.play_arrow),
+              label: const Text("RESUME WORKOUT"),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color.fromARGB(255, 52, 151, 61),
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+              ),
+            )
+          else
+            ElevatedButton(
+              onPressed: exercises.isEmpty ? null : _startWorkout,
+              style: ElevatedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+              ),
+              child: const Text("START WORKOUT"),
             ),
-            child: const Text("START WORKOUT"),
-          ),
+
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -438,18 +452,40 @@ class _EditableExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLogged = exercise.isFullyLogged; // NEW
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         children: [
-          // Existing ExerciseCard takes up the bulk of the row.
           Expanded(
-            child: ExerciseCard(
-              title: "${index + 1}. ${exercise.name}",
-              thumbnailUrl: thumbnailUrl,
-              onTap: onTap,
+            child: Container( // NEW - wraps ExerciseCard with green border
+              decoration: isLogged
+                  ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color.fromARGB(255, 52, 151, 61),
+                        width: 1.5,
+                      ),
+                    )
+                  : null,
+              child: ExerciseCard(
+                title: "${index + 1}. ${exercise.name}",
+                thumbnailUrl: thumbnailUrl,
+                onTap: onTap,
+              ),
             ),
           ),
+          // NEW - green checkmark when fully logged
+          if (isLogged)
+            const Padding(
+              padding: EdgeInsets.only(right: 4),
+              child: Icon(
+                Icons.check_circle,
+                color: Color.fromARGB(255, 52, 151, 61),
+                size: 22,
+              ),
+            ),
           // Swap button
           IconButton(
             tooltip: 'Swap exercise',

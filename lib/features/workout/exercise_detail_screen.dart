@@ -27,6 +27,9 @@ class ExerciseDetailScreen extends StatelessWidget {
     return Consumer<WorkoutProvider>(
       builder: (context, provider, _) {
         final exercises = provider.exercises;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+    provider.setCurrentExercise(exerciseIndex);
+  });
 
         if (exerciseIndex >= exercises.length) {
           return const Scaffold(
