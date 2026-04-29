@@ -149,34 +149,88 @@ class _WelcomePageState extends State<WelcomePage> {
     final includeCardio = _surveyData?['includeCardio'] ?? false;
     final workoutDaysPerWeek = _surveyData?['workoutDaysPerWeek'] ?? 3;
 
-    return Center(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // --- Welcome Header ---
           Text(
-            'Welcome, $displayName!',
-            style: Theme.of(context).textTheme.headlineMedium,
-            textAlign: TextAlign.center,
+            'Welcome back,',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Colors.grey[600],
+                ),
           ),
-          const SizedBox(height: 20),
-          const ColorCard(text: 'Dashboard'),
-          const SizedBox(height: 20),
+          Text(
+            displayName,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+          ),
+          const SizedBox(height: 24),
 
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          // --- Quick Stats Row ---
+          Row(
             children: [
-              Text('Name: $displayName'),
-              Text('Experience: $experienceLevel'),
-              Text('Goal: $goal'),
-              Text('Workout duration: $workoutDurationMinutes minutes'),
-              Text('Cardio: ${includeCardio ? 'Yes' : 'No'}'),
-              Text('Days per week: $workoutDaysPerWeek'),
+              Expanded(
+                child: _StatCard(
+                  icon: Icons.fitness_center,
+                  label: 'Goal',
+                  value: goal,
+                  color: Colors.blue,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StatCard(
+                  icon: Icons.speed,
+                  label: 'Level',
+                  value: experienceLevel,
+                  color: Colors.green,
+                ),
+              ),
             ],
           ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _StatCard(
+                  icon: Icons.calendar_today,
+                  label: 'Days/Week',
+                  value: '$workoutDaysPerWeek',
+                  color: Colors.orange,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StatCard(
+                  icon: Icons.timer,
+                  label: 'Duration',
+                  value: '$workoutDurationMinutes min',
+                  color: Colors.purple,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _StatCard(
+                  icon: includeCardio ? Icons.favorite : Icons.favorite_border,
+                  label: 'Cardio',
+                  value: includeCardio ? 'Yes' : 'No',
+                  color: Colors.red,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(child: SizedBox()), // Empty slot for balance
+            ],
+          ),
+          const SizedBox(height: 32),
 
-          const SizedBox(height: 16),
-
+          // --- Generate Workout Button ---
           if (_errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -185,20 +239,213 @@ class _WelcomePageState extends State<WelcomePage> {
                 style: const TextStyle(color: Colors.red),
               ),
             ),
-
-          ElevatedButton(
-            onPressed: _isLoading ? null : _generateWorkout,
-            child: _isLoading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text('Next Workout'),
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: ElevatedButton.icon(
+              onPressed: _isLoading ? null : _generateWorkout,
+              icon: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.play_arrow),
+              label: Text(
+                _isLoading ? 'Generating...' : 'Generate Next Workout',
+                style: const TextStyle(fontSize: 16),
+              ),
+              style: ElevatedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
           ),
+          const SizedBox(height: 32),
 
-          const SizedBox(height: 20),
+          // --- Recent Activity Section (Placeholder) ---
+          Text(
+            'Recent Activity',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            elevation: 0,
+            color: Colors.grey[100],
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Icon(Icons.history, color: Colors.grey[400], size: 32),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'No workouts yet',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                        Text(
+                          'Generate your first workout to see activity here',
+                          style: TextStyle(
+                            color: Colors.grey[500],
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // --- Statistics Section (Placeholder) ---
+          Text(
+            'Statistics',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _PlaceholderStat(
+                  label: 'Workouts Completed',
+                  value: '--',
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _PlaceholderStat(
+                  label: 'Total Minutes',
+                  value: '--',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _PlaceholderStat(
+                  label: 'Current Streak',
+                  value: '--',
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _PlaceholderStat(
+                  label: 'Calories Burned',
+                  value: '--',
+                ),
+              ),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Quick stat card widget
+class _StatCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  const _StatCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: color.withOpacity(0.1),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 24),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.grey[600],
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder stat widget for future data
+class _PlaceholderStat extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _PlaceholderStat({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: Colors.grey[100],
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.grey[600],
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+                color: Colors.grey[400],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
