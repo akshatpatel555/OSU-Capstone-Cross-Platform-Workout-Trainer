@@ -240,29 +240,75 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
     if (active == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text("Workout Starter")),
+        appBar: AppBar(
+          title: const Text("Workout"),
+          centerTitle: true,
+        ),
         body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.fitness_center, size: 64, color: Colors.grey),
-              const SizedBox(height: 16),
-              const Text(
-                'No workout generated yet',
-                style: TextStyle(fontSize: 18),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _generateWorkout,
-                child: _isLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Generate Workout'),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Icon with background circle
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.fitness_center,
+                    size: 64,
+                    color: Colors.blue,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'No workout generated yet',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Generate your first workout to get started',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey[600],
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 32),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton.icon(
+                    onPressed: _isLoading ? null : _generateWorkout,
+                    icon: _isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.play_arrow),
+                    label: Text(
+                      _isLoading ? 'Generating...' : 'Generate Workout',
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -271,8 +317,16 @@ class _WorkoutPageState extends State<WorkoutPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Workout Ready"),
+        centerTitle: true,
         backgroundColor: const Color.fromARGB(255, 52, 151, 61),
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Regenerate workout',
+            onPressed: _isLoading ? null : _regenerateWorkout,
+          ),
+        ],
       ),
       body: _buildStartView(active),
     );
@@ -284,116 +338,178 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final exercises = active.exercises;
     final meta = active.workoutMeta;
 
-    return Center(
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Icon(Icons.fitness_center, size: 100, color: Colors.blueAccent),
           const SizedBox(height: 20),
-          Text(
-            meta['workout_type']?.toString().toUpperCase() ?? "WORKOUT",
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-          ),
-          Text(
-            "${meta['duration']} min | ${exercises.length} Exercises",
-            style: const TextStyle(color: Colors.grey),
+          // Workout type header with icon
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.green.withOpacity(0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.fitness_center,
+              size: 60,
+              color: Colors.green,
+            ),
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            width: 420,
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // ── Header row ──────────────────────────────────────────
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Exercises (${exercises.length})',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+          Text(
+            meta['workout_type']?.toString().toUpperCase() ?? "WORKOUT",
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _InfoChip(
+                icon: Icons.timer,
+                label: '${meta['duration']} min',
+              ),
+              const SizedBox(width: 12),
+              _InfoChip(
+                icon: Icons.format_list_numbered,
+                label: '${exercises.length} Exercises',
+              ),
+            ],
+          ),
+          const SizedBox(height: 32),
+
+          // Exercise list card
+          Card(
+            elevation: 0,
+            color: Colors.grey[50],
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Header row ──────────────────────────────────────────
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Exercises (${exercises.length})',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
                         ),
-                        // Add exercise button
-                        TextButton.icon(
-                          onPressed: () => _openExercisePicker(),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('Add'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.blueAccent,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
+                      ),
+                      // Add exercise button
+                      TextButton.icon(
+                        onPressed: () => _openExercisePicker(),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Add'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.blue,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
                           ),
                         ),
-                      ],
-                    ),
-                    const Divider(),
+                      ),
+                    ],
+                  ),
+                  const Divider(),
 
-                    // ── Exercise list ────────────────────────────────────────
-                    SizedBox(
-                      height: 240,
-                      child: exercises.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'No exercises — tap Add to get started.',
-                                style: TextStyle(color: Colors.grey),
-                              ),
-                            )
-                          : ListView.builder(
-                              itemCount: exercises.length,
-                              itemBuilder: (context, index) {
-                                final exercise = exercises[index];
-                                final thumb =
-                                    (exercise.data['thumbnail_url'] ??
-                                            exercise.data['thumbnailUrl'] ??
-                                            exercise.data['thumbnail'] ??
-                                            '')
-                                        .toString()
-                                        .trim();
-
-                                return _EditableExerciseRow(
-                                  index: index,
-                                  exercise: exercise,
-                                  thumbnailUrl: thumb.isEmpty ? null : thumb,
-                                  onSwap: () =>
-                                      _openExercisePicker(swapIndex: index),
-                                  onDelete: () =>
-                                      _deleteExercise(index, exercise.name),
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ExerciseDetailScreen(
-                                        exerciseIndex: index,
-                                        onFinish: _completeAndFinishWorkout,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
+                  // ── Exercise list ────────────────────────────────────────
+                  if (exercises.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: Column(
+                          children: [
+                            Icon(Icons.add_circle_outline,
+                                size: 40, color: Colors.grey[400]),
+                            const SizedBox(height: 8),
+                            Text(
+                              'No exercises — tap Add to get started.',
+                              style: TextStyle(color: Colors.grey[600]),
                             ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: exercises.length,
+                      itemBuilder: (context, index) {
+                        final exercise = exercises[index];
+                        final thumb =
+                            (exercise.data['thumbnail_url'] ??
+                                    exercise.data['thumbnailUrl'] ??
+                                    exercise.data['thumbnail'] ??
+                                    '')
+                                .toString()
+                                .trim();
+
+                        return _EditableExerciseRow(
+                          index: index,
+                          exercise: exercise,
+                          thumbnailUrl: thumb.isEmpty ? null : thumb,
+                          onSwap: () =>
+                              _openExercisePicker(swapIndex: index),
+                          onDelete: () =>
+                              _deleteExercise(index, exercise.name),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ExerciseDetailScreen(
+                                exerciseIndex: index,
+                                onFinish: _completeAndFinishWorkout,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
           const SizedBox(height: 24),
-          ElevatedButton(
-            onPressed: exercises.isEmpty ? null : _startWorkout,
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: ElevatedButton.icon(
+              onPressed: exercises.isEmpty ? null : _startWorkout,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text(
+                'START WORKOUT',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color.fromARGB(255, 52, 151, 61),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
             ),
-            child: const Text("START WORKOUT"),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               OutlinedButton(
                 onPressed: _isLoading ? null : _skipWorkout,
+                style: OutlinedButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
                 child: _isLoading
                     ? const SizedBox(
                         width: 16,
@@ -405,9 +521,54 @@ class _WorkoutPageState extends State<WorkoutPage> {
               const SizedBox(width: 12),
               TextButton(
                 onPressed: _isLoading ? null : _regenerateWorkout,
+                style: TextButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
                 child: const Text("Regenerate"),
               ),
             ],
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// _InfoChip - Small info chip widget for displaying workout metadata
+// =============================================================================
+class _InfoChip extends StatelessWidget {
+  const _InfoChip({
+    required this.icon,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.grey[200],
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: Colors.grey[700]),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.grey[700],
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),
