@@ -199,25 +199,27 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
       if (!mounted) return;
 
-      // Navigate first so complete screen reads the finished workout stats
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()),
-      );
+     // Capture provider reference before navigating (stays valid even after unmount)
+    final provider = context.read<WorkoutProvider>();
 
-      // Delay next workout load until after complete screen has built
-      Future.delayed(const Duration(milliseconds: 100), () {
-        if (!mounted) return;
-        if (next != null && next['status'] == 'success') {
-          context.read<WorkoutProvider>().setWorkout(next['workout']);
-        } else {
-          context.read<WorkoutProvider>().clearWorkout();
-        }
-      });
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    // Navigate first so complete screen reads the finished workout stats
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()),
+    );
+
+    // Delay next workout load until after complete screen has built
+    Future.delayed(const Duration(milliseconds: 100), () {
+      provider.clearWorkout();
+      if (next != null && next['status'] == 'success') {
+        provider.setWorkout(next['workout']);
+      }
+    });
+  } finally {
+    if (mounted) setState(() => _isLoading = false);
   }
+}
+  
 
   // ─── Build ────────────────────────────────────────────────────────────────
 
@@ -449,15 +451,21 @@ class _WorkoutPageState extends State<WorkoutPage> {
                               _openExercisePicker(swapIndex: index),
                           onDelete: () =>
                               _deleteExercise(index, exercise.name),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ExerciseDetailScreen(
-                                exerciseIndex: index,
-                                onFinish: _completeAndFinishWorkout,
-                              ),
-                            ),
-                          ),
+                        onTap: () {
+  context.read<WorkoutProvider>().startWorkout();
+  context.read<WorkoutProvider>().setCurrentExercise(index);
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ExerciseDetailScreen(
+        exerciseIndex: index,
+        onFinish: _completeAndFinishWorkout,
+      ),
+    ),
+  );
+},  
+              
+                          
                         );
                       },
                     ),
@@ -627,15 +635,12 @@ class _EditableExerciseRow extends StatelessWidget {
         children: [
           Expanded(
             child: Container(
-              decoration: isLogged
-                  ? BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: const Color.fromARGB(255, 52, 151, 61),
-                        width: 1.5,
-                      ),
-                    )
-                  : null,
+             decoration: isLogged
+    ? BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: const Color.fromARGB(255, 52, 151, 61).withOpacity(0.5),
+      )
+    : null,
               child: ExerciseCard(
                 title: "${index + 1}. ${exercise.name}",
                 thumbnailUrl: thumbnailUrl,
