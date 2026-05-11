@@ -629,6 +629,80 @@ async def get_exercises(muscle_group: Optional[str] = None):
             detail=f"Error fetching exercises: {e}",
         )
 
+
+# ----------------------------------------------------
+# Workout dashboard stats
+# ----------------------------------------------------
+@app.get("/workout/dashboard-stats/{user_id}")
+async def get_workout_dashboard_stats(user_id: str = Path(...)):
+    """
+    Returns dashboard stats for a user.
+    Stats included:
+    - workouts_completed
+    - total_minutes_worked_out
+    - current_streak
+    Current streak is calculated using unique workout dates.
+    Multiple workouts on the same day count as one streak day.
+    """
+    try:
+        user_object_id = _to_object_id(user_id)
+        sessions_name = os.getenv(
+            "MONGODB_USER_WORKOUTS_COLLECTION",
+            "user_workout_sessions",
+        )
+        sessions = db[sessions_name]
+        session_docs = await sessions.find(
+            {"user_id": user_object_id},
+            {
+                "date": 1,
+                "completed_at": 1,
+                "duration_minutes": 1,
+            },
+        ).to_list(length=None)
+        workouts_completed = len(session_docs)
+        total_minutes_worked_out = 0
+        completed_dates = set()
+        for session in session_docs:
+            duration = session.get("duration_minutes") or 0
+            try:
+                total_minutes_worked_out += int(duration)
+            except (TypeError, ValueError):
+                pass
+            # Prefer schema-safe field: date
+            workout_date = session.get("date")
+            # Fallback for older documents if they used completed_at
+            if workout_date is None:
+                workout_date = session.get("completed_at")
+            if workout_date:
+                completed_dates.add(workout_date.date())
+        # Calculate current streak
+        current_streak = 0
+        if completed_dates:
+            today = datetime.now(timezone.utc).date()
+            # If user worked out today, streak starts today.
+            # Otherwise, start from their most recent workout date.
+            streak_day = today if today in completed_dates else max(completed_dates)
+            while streak_day in completed_dates:
+                current_streak += 1
+                streak_day = streak_day.fromordinal(streak_day.toordinal() - 1)
+        return {
+            "status": "success",
+            "dashboard_stats": {
+                "workouts_completed": workouts_completed,
+                "total_minutes_worked_out": total_minutes_worked_out,
+                "current_streak": current_streak,
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[DASHBOARD STATS ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching dashboard stats: {e}",
+        )
+
+
 # ----------------------------------------------------
 # Workout analytics
 # ----------------------------------------------------

@@ -167,7 +167,25 @@ class WorkoutApiService {
     }
   }
 
+  static Future<Map<String, dynamic>?> getDashboardStats({
+    required String userId,
+  }) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$kBaseUrl/workout/dashboard-stats/$userId'),
+        headers: {'Content-Type': 'application/json'},
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        if (data['status'] == 'success') {
+          return data['dashboard_stats'] as Map<String, dynamic>;
+        }
+      }
+    print('[API ERROR] Dashboard stats failed ${response.statusCode}: ${response.body}',);
+    return null;
+    } catch (e) {
+      print('[API ERROR] Dashboard stats request failed: $e');
+      return null;
+    }
+  }
 }
-
-
-
