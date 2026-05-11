@@ -8,6 +8,7 @@ import 'package:personal_trainer_app/features/shared/widgets/color_card.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_api.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
 import 'package:personal_trainer_app/features/shared/services/current_user_provider.dart';
+import 'package:personal_trainer_app/features/shared/widgets/color_card.dart';
 import '../home/home_shell.dart';
 
 class WelcomePage extends StatefulWidget {
@@ -28,10 +29,14 @@ class _WelcomePageState extends State<WelcomePage> {
   Map<String, dynamic>? _surveyData;
   bool _loadingSurveyData = true;
 
+  bool _loadingDashboardStats = true;
+  Map<String, dynamic>? _dashboardStats;
+
   @override
   void initState() {
     super.initState();
     _loadSurveyData();
+    _loadDashboardStats();
   }
 
   Future<void> _loadSurveyData() async {
@@ -60,6 +65,34 @@ class _WelcomePageState extends State<WelcomePage> {
       setState(() => _loadingSurveyData = false);
     }
   }
+
+  Future<void> _loadDashboardStats() async {
+  try {
+    final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
+    if (mongoUserId == null || mongoUserId.isEmpty) {
+      setState(() {
+        _loadingDashboardStats = false;
+        _dashboardStats = null;
+      });
+      return;
+    }
+    final result = await WorkoutApiService.getDashboardStats(
+      userId: mongoUserId,
+    );
+    if (!mounted) return;
+    setState(() {
+      _dashboardStats = result;
+      _loadingDashboardStats = false;
+    });
+  } catch (e) {
+    debugPrint('Failed to load dashboard stats: $e');
+    if (!mounted) return;
+    setState(() {
+      _dashboardStats = null;
+      _loadingDashboardStats = false;
+    });
+  }
+}
 
   // Map<String, dynamic> _buildUserData() {
   //   final String userId = testUserData["user_id"];
@@ -148,6 +181,9 @@ class _WelcomePageState extends State<WelcomePage> {
     final workoutDurationMinutes = _surveyData?['workoutDurationMinutes'] ?? 60;
     final includeCardio = _surveyData?['includeCardio'] ?? false;
     final workoutDaysPerWeek = _surveyData?['workoutDaysPerWeek'] ?? 3;
+    final workoutsCompleted = _dashboardStats?['workouts_completed']?.toString() ?? '--';
+    final totalMinutesWorkedOut = _dashboardStats?['total_minutes_worked_out']?.toString() ?? '--';
+    final currentStreak = _dashboardStats?['current_streak']?.toString() ?? '--';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -311,49 +347,62 @@ class _WelcomePageState extends State<WelcomePage> {
           ),
           const SizedBox(height: 24),
 
-          // --- Statistics Section (Placeholder) ---
-          Text(
-            'Statistics',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          const SizedBox(height: 12),
+          // --- Statistics Section ---
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: _PlaceholderStat(
-                  label: 'Workouts Completed',
-                  value: '--',
-                ),
+              Text(
+                'Statistics',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _PlaceholderStat(
-                  label: 'Total Minutes',
-                  value: '--',
-                ),
+              IconButton(
+                tooltip: 'Refresh stats',
+                onPressed: _loadingDashboardStats ? null : _loadDashboardStats,
+                icon: const Icon(Icons.refresh),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _PlaceholderStat(
-                  label: 'Current Streak',
-                  value: '--',
-                ),
+
+          if (_loadingDashboardStats)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: CircularProgressIndicator(),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _PlaceholderStat(
-                  label: 'Calories Burned',
-                  value: '--',
+            )
+          else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: _PlaceholderStat(
+                    label: 'Workouts Completed',
+                    value: workoutsCompleted,
+                  ),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _PlaceholderStat(
+                    label: 'Total Minutes',
+                    value: totalMinutesWorkedOut,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _PlaceholderStat(
+                    label: 'Current Streak',
+                    value: '$currentStreak days',
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
