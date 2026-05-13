@@ -110,12 +110,17 @@ class _WorkoutPageState extends State<WorkoutPage> {
       ),
       builder: (_) => _ExercisePickerSheet(
         exercises: exercises,
-        onPicked: (exerciseMap) {
+        onPicked: (exerciseMap) async {
+          final userId =
+              context.read<CurrentUserProvider>().mongoUserId ?? '';
+          final enriched =
+              await WorkoutApiService.prescribeExercise(userId, exerciseMap);
+          if (!mounted) return;
           final provider = context.read<WorkoutProvider>();
           if (swapIndex != null) {
-            provider.replaceExercise(swapIndex, exerciseMap);
+            provider.replaceExercise(swapIndex, enriched);
           } else {
-            provider.addExercise(exerciseMap);
+            provider.addExercise(enriched);
           }
         },
       ),

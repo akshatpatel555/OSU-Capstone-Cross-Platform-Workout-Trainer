@@ -45,13 +45,32 @@ class ExerciseState {
 
   /// Build an ExerciseState from a raw exercise map.
   /// Reads the "sets" field to know how many LoggedSet entries to create.
+  /// Adds recommended reps and weights based on previous performance 
   factory ExerciseState.fromMap(Map<String, dynamic> exerciseMap) {
     final setCount = (exerciseMap['sets'] as num?)?.toInt() ?? 3;
+
+    // Pre-populate recommended weight and reps if available
+    final recommendedWeight =
+        (exerciseMap['recommended_weight'] as num?)?.toDouble();
+    final repsValue = exerciseMap['reps']?.toString() ?? '';
+    int? defaultReps;
+    final parsed = int.tryParse(repsValue);
+    if (parsed != null) {
+      defaultReps = parsed;
+    } else if (repsValue.contains('-')) {
+      // Range like "8-12" — use the lower bound as the starting point
+      defaultReps = int.tryParse(repsValue.split('-').first.trim());
+    }
+
     return ExerciseState(
       data: exerciseMap,
       sets: List.generate(
         setCount,
-        (i) => LoggedSet(setNumber: i + 1),
+        (i) => LoggedSet(
+          setNumber: i + 1,
+          weight: recommendedWeight,
+          reps: defaultReps,
+        ),
       ),
     );
   }

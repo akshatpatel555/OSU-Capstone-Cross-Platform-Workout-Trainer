@@ -188,4 +188,35 @@ class WorkoutApiService {
       return null;
     }
   }
+
+  /// Fetch a single exercise enriched with user-specific recommended
+  /// weight and rep prescription. Falls back to the raw [exerciseMap]
+  /// if the call fails so the picker never blocks.
+  static Future<Map<String, dynamic>> prescribeExercise(
+    String userId,
+    Map<String, dynamic> exerciseMap,
+  ) async {
+    final exerciseId =
+        (exerciseMap['exercise_id'] ?? exerciseMap['_id'] ?? exerciseMap['id'])
+            ?.toString();
+    if (exerciseId == null || userId.isEmpty) return exerciseMap;
+
+    try {
+      final uri = Uri.parse(
+        '$kBaseUrl/exercises/$exerciseId/prescribe?user_id=$userId',
+      );
+      final response = await http.get(uri);
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['status'] == 'success' && data['exercise'] != null) {
+          return Map<String, dynamic>.from(data['exercise']);
+        }
+      }
+      return exerciseMap;
+    } catch (e) {
+      print('[API ERROR] prescribeExercise failed: $e');
+      return exerciseMap;
+    }
+  }
 }

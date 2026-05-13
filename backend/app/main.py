@@ -426,6 +426,51 @@ async def get_exercise(exercise_id: str = Path(...)):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching exercise: {e}"
         )
+    
+# =============================================================================
+# Prescribe Exercise Route
+# =============================================================================
+# Returns a single exercise enriched with personalized sets, reps, and
+# recommended weight for the given user based on their goals and history.
+# Used by the exercise picker so added/swapped exercises get pre-populated.
+# =============================================================================
+@app.get("/exercises/{exercise_id}/prescribe")
+async def prescribe_exercise(exercise_id: str, user_id: str):
+    try:
+        from .generator.exercise import Exercise
+        from .generator.database import db as gen_db
+
+        # The /exercises endpoint returns MongoDB _id as "exercise_id",
+        # but the Exercise class expects the stable exercise_id field.
+        # Resolve via async lookup before handing off to the sync class.
+        real_exercise_id = exercise_id
+        try:
+            doc = await db.exercises.find_one(
+                {"_id": ObjectId(exercise_id)}, {"exercise_id": 1}
+            )
+            if doc and doc.get("exercise_id"):
+                real_exercise_id = doc["exercise_id"]
+        except Exception:
+            pass  # Not a valid ObjectId — use as-is
+
+        # Reuse the generator's DB interface — handles goal mapping, plan
+        # lookup, etc. exactly the same way full workout generation does.
+        user_data = gen_db.get_user(user_id)
+        goals = user_data.goals if user_data else "general fitness"
+
+        exercise = Exercise(
+            exercise_id=real_exercise_id,
+            user_id=user_id,
+            user_goals=goals,
+        )
+
+        return {"status": "success", "exercise": exercise.to_dict()}
+
+    except Exception as e:
+        print(f"[PRESCRIBE ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Error prescribing exercise: {e}",
+        )
 
 
 # =============================================================================
