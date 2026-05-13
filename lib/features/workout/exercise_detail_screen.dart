@@ -279,6 +279,18 @@ class ExerciseDetailScreen extends StatelessWidget {
               targetReps: targetReps,
               exerciseIndex: exerciseIndex,
               provider: provider,
+              onDelete: sets.length > 1
+                  ? () => provider.removeSet(exerciseIndex, entry.key)
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: () => provider.addSet(exerciseIndex),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('Add Set'),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color.fromARGB(255, 52, 151, 61),
             ),
           ),
         ],
@@ -432,6 +444,7 @@ class _SetRow extends StatefulWidget {
     required this.targetReps,
     required this.exerciseIndex,
     required this.provider,
+    this.onDelete,
   });
 
   final int setIndex;
@@ -439,6 +452,7 @@ class _SetRow extends StatefulWidget {
   final String targetReps;
   final int exerciseIndex;
   final WorkoutProvider provider;
+  final VoidCallback? onDelete;
 
   @override
   State<_SetRow> createState() => _SetRowState();
@@ -578,12 +592,30 @@ class _SetRowState extends State<_SetRow> {
             ),
           ),
           SizedBox(
-            width: 40,
-            child: Icon(
-              isCompleted ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: isCompleted
-                  ? const Color.fromARGB(255, 52, 151, 61)
-                  : Colors.grey[300],
+            width: widget.onDelete != null ? 60 : 40,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isCompleted ? Icons.check_circle : Icons.radio_button_unchecked,
+                  color: isCompleted
+                      ? const Color.fromARGB(255, 52, 151, 61)
+                      : Colors.grey[300],
+                  size: 22,
+                ),
+                if (widget.onDelete != null)
+                  GestureDetector(
+                    onTap: widget.onDelete,
+                    child: const Padding(
+                      padding: EdgeInsets.only(left: 4),
+                      child: Icon(
+                        Icons.remove_circle_outline,
+                        color: Colors.redAccent,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
