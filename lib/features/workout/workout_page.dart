@@ -454,15 +454,21 @@ class _WorkoutPageState extends State<WorkoutPage> {
                               _openExercisePicker(swapIndex: index),
                           onDelete: () =>
                               _deleteExercise(index, exercise.name),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ExerciseDetailScreen(
-                                exerciseIndex: index,
-                                onFinish: _completeAndFinishWorkout,
+                          onTap: () {
+                            final provider = context.read<WorkoutProvider>();
+                            if (provider.activeWorkout?.status != WorkoutStatus.inProgress) {
+                              provider.startWorkout();
+                            }
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ExerciseDetailScreen(
+                                  exerciseIndex: index,
+                                  onFinish: _completeAndFinishWorkout,
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         );
                       },
                     ),
@@ -479,18 +485,21 @@ class _WorkoutPageState extends State<WorkoutPage> {
             child: isInProgress
                 ? ElevatedButton.icon(
                     onPressed: exercises.isEmpty ? null : () {
-                      final resumeIndex = context
-                          .read<WorkoutProvider>()
-                          .currentExerciseIndex;
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ExerciseDetailScreen(
-                            exerciseIndex: resumeIndex,
-                            onFinish: _completeAndFinishWorkout,
-                          ),
-                        ),
-                      );
+                    final provider = context.read<WorkoutProvider>();
+                    final resumeIndex = provider.exercises
+                        .indexWhere((ex) => !ex.isFullyLogged);
+                    final targetIndex = resumeIndex == -1
+                        ? provider.exercises.length - 1
+                        : resumeIndex;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ExerciseDetailScreen(
+                          exerciseIndex: targetIndex,
+                          onFinish: _completeAndFinishWorkout,
+    ),
+  ),
+);
                     },
                     icon: const Icon(Icons.play_arrow),
                     label: const Text(
@@ -530,7 +539,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               OutlinedButton(
-                onPressed: _isLoading ? null : _skipWorkout,
+                onPressed: _isLoading || isInProgress ? null : _skipWorkout,
                 style: OutlinedButton.styleFrom(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -546,13 +555,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
               ),
               const SizedBox(width: 12),
               TextButton(
-                onPressed: _isLoading ? null : _regenerateWorkout,
+                onPressed: _isLoading ? null : (isInProgress ? _completeAndFinishWorkout : _regenerateWorkout),
                 style: TextButton.styleFrom(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                child: const Text("Regenerate"),
+                child: Text(isInProgress ? "Complete Workout" : "Regenerate"),
               ),
             ],
           ),
@@ -635,10 +644,7 @@ class _EditableExerciseRow extends StatelessWidget {
               decoration: isLogged
                   ? BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: const Color.fromARGB(255, 52, 151, 61),
-                        width: 1.5,
-                      ),
+                      color: const Color.fromARGB(255, 52, 151, 61).withOpacity(0.5),
                     )
                   : null,
               child: ExerciseCard(
