@@ -167,7 +167,56 @@ class WorkoutApiService {
     }
   }
 
+  static Future<Map<String, dynamic>?> getDashboardStats({
+    required String userId,
+  }) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$kBaseUrl/workout/dashboard-stats/$userId'),
+        headers: {'Content-Type': 'application/json'},
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        if (data['status'] == 'success') {
+          return data['dashboard_stats'] as Map<String, dynamic>;
+        }
+      }
+    print('[API ERROR] Dashboard stats failed ${response.statusCode}: ${response.body}',);
+    return null;
+    } catch (e) {
+      print('[API ERROR] Dashboard stats request failed: $e');
+      return null;
+    }
+  }
+
+  /// Fetch a single exercise enriched with user-specific recommended
+  /// weight and rep prescription. Falls back to the raw [exerciseMap]
+  /// if the call fails so the picker never blocks.
+  static Future<Map<String, dynamic>> prescribeExercise(
+    String userId,
+    Map<String, dynamic> exerciseMap,
+  ) async {
+    final exerciseId =
+        (exerciseMap['exercise_id'] ?? exerciseMap['_id'] ?? exerciseMap['id'])
+            ?.toString();
+    if (exerciseId == null || userId.isEmpty) return exerciseMap;
+
+    try {
+      final uri = Uri.parse(
+        '$kBaseUrl/exercises/$exerciseId/prescribe?user_id=$userId',
+      );
+      final response = await http.get(uri);
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['status'] == 'success' && data['exercise'] != null) {
+          return Map<String, dynamic>.from(data['exercise']);
+        }
+      }
+      return exerciseMap;
+    } catch (e) {
+      print('[API ERROR] prescribeExercise failed: $e');
+      return exerciseMap;
+    }
+  }
 }
-
-
-

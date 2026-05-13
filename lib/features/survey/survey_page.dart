@@ -230,25 +230,18 @@ class _SurveyPageState extends State<SurveyPage> {
     switch (_currentStep) {
       case 0:
         content = _buildNameStep();
-        break;
       case 1:
         content = _buildExperienceStep();
-        break;
       case 2:
         content = _buildGoalStep();
-        break;
       case 3:
         content = _buildDurationStep();
-        break;
       case 4:
         content = _buildCardioStep();
-        break;
       case 5:
         content = _buildDaysPerWeekStep();
-        break;
       case 99:
         content = _buildConfirmationStep();
-        break;
       default:
         content = const SizedBox.shrink();
     }
