@@ -311,98 +311,90 @@ class _WelcomePageState extends State<WelcomePage> {
                 ),
           ),
           const SizedBox(height: 12),
-          Card(
-            elevation: 0,
-            color: Colors.grey[100],
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Icon(Icons.history, color: Colors.grey[400], size: 32),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          StreamBuilder<QuerySnapshot>(
+            stream: FirebaseAuth.instance.currentUser == null
+                ? null
+                : FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(FirebaseAuth.instance.currentUser!.uid)
+                    .collection('completed_workouts')
+                    .orderBy('completed_at', descending: true)
+                    .limit(5)
+                    .snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                return Card(
+                  elevation: 0,
+                  color: Colors.grey[100],
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
                       children: [
-                        Text(
-                          'No workouts yet',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.grey[700],
-                          ),
-                        ),
-                        Text(
-                          'Generate your first workout to see activity here',
-                          style: TextStyle(
-                            color: Colors.grey[500],
-                            fontSize: 12,
+                        Icon(Icons.history, color: Colors.grey[400], size: 32),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'No workouts yet',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey[700],
+                                ),
+                              ),
+                              Text(
+                                'Complete a workout to see it here',
+                                style: TextStyle(
+                                  color: Colors.grey[500],
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
+                );
+              }
+              final workouts = snapshot.data!.docs;
+              return Column(
+                children: [
+                  for (final doc in workouts)
+                    Card(
+                      elevation: 0,
+                      color: Colors.grey[100],
+                      child: ListTile(
+                        leading: const Icon(Icons.check_circle, color: Colors.green),
+                        title: Text(
+                          doc['workout_type'] ?? 'Workout',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          'Completed on ' +
+                              (doc['completed_at'] != null
+                                  ? DateTime.tryParse(doc['completed_at']) != null
+                                      ? '${DateTime.parse(doc['completed_at']).toLocal().toString().split(' ')[0]}'
+                                      : doc['completed_at'].toString()
+                                  : 'Unknown'),
+                        ),
+                        trailing: Text(
+                          (doc['duration'] != null ? '${doc['duration']} min' : ''),
+                          style: const TextStyle(color: Colors.grey),
+                        ),
+                      ),
+                    ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
           const SizedBox(height: 24),
 
-          // --- Statistics Section ---
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Statistics',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              IconButton(
-                tooltip: 'Refresh stats',
-                onPressed: _loadingDashboardStats ? null : _loadDashboardStats,
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          if (_loadingDashboardStats)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: CircularProgressIndicator(),
-              ),
-            )
-          else ...[
-            Row(
-              children: [
-                Expanded(
-                  child: _PlaceholderStat(
-                    label: 'Workouts Completed',
-                    value: workoutsCompleted,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _PlaceholderStat(
-                    label: 'Total Minutes',
-                    value: totalMinutesWorkedOut,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _PlaceholderStat(
-                    label: 'Current Streak',
-                    value: '$currentStreak days',
-                  ),
-                ),
-              ],
-            ),
-          ],
+          // Statistics section removed
         ],
       ),
     );
