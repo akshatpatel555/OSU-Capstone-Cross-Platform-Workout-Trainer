@@ -44,9 +44,12 @@ class _WorkoutPageState extends State<WorkoutPage> {
     setState(() => _isLoading = false);
   }
 
+  /// Regenerates the current workout type by passing the current program day
+  /// back as an override — push stays push, pull stays pull, etc.
   Future<void> _regenerateWorkout() async {
     setState(() => _isLoading = true);
     final provider = context.read<WorkoutProvider>();
+    // programDay is 1-indexed; subtract 1 to land on the same program position.
     final currentDay = (provider.activeWorkout?.programDay ?? 1) - 1;
     final result = await WorkoutApiService.generateWorkout(
       _buildUserData(),
@@ -90,7 +93,11 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   // ─── Exercise picker ──────────────────────────────────────────────────────
 
+  /// Opens the exercise picker bottom sheet.
+  /// If [swapIndex] is non-null, the chosen exercise replaces that slot.
+  /// If null, the chosen exercise is appended to the list.
   Future<void> _openExercisePicker({int? swapIndex}) async {
+    // Fetch exercise list from the backend.
     final exercises = await WorkoutApiService.getExercises();
 
     if (!mounted) return;
@@ -110,17 +117,12 @@ class _WorkoutPageState extends State<WorkoutPage> {
       ),
       builder: (_) => _ExercisePickerSheet(
         exercises: exercises,
-        onPicked: (exerciseMap) async {
-          final userId =
-              context.read<CurrentUserProvider>().mongoUserId ?? '';
-          final enriched =
-              await WorkoutApiService.prescribeExercise(userId, exerciseMap);
-          if (!mounted) return;
+        onPicked: (exerciseMap) {
           final provider = context.read<WorkoutProvider>();
           if (swapIndex != null) {
-            provider.replaceExercise(swapIndex, enriched);
+            provider.replaceExercise(swapIndex, exerciseMap);
           } else {
-            provider.addExercise(enriched);
+            provider.addExercise(exerciseMap);
           }
         },
       ),
@@ -132,6 +134,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
   void _deleteExercise(int index, String name) {
     final provider = context.read<WorkoutProvider>();
 
+    // Capture a copy of the exercise before removing it so we can undo.
     final removedData = Map<String, dynamic>.from(
       provider.exercises[index].data,
     );
@@ -146,8 +149,12 @@ class _WorkoutPageState extends State<WorkoutPage> {
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () {
+              // Re-insert at the same position.
               final p = context.read<WorkoutProvider>();
               p.addExercise(removedData);
+              // addExercise always appends; if order matters we'd need
+              // an insertExercise(index, map) — add that to WorkoutProvider
+              // if position preservation becomes a requirement.
             },
           ),
         ),
@@ -161,6 +168,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final active = provider.activeWorkout;
     if (active == null) return null;
 
+    // Build "logged_exercises" from your UI state model (even if weight/reps are null today).
     final loggedExercises = active.exercises.map((ex) {
       final exId = (ex.data['exercise_id'] ?? ex.data['id'])?.toString();
       return {
@@ -180,7 +188,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     return {
       'workout': {
         ...active.workoutMeta,
-        'logged_exercises': loggedExercises,
+        'logged_exercises': loggedExercises, // <-- what backend prefers
       },
       'program_day': active.programDay,
       'can_skip': active.canSkip,
@@ -204,21 +212,16 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
       if (!mounted) return;
 
-      // Navigate first so complete screen reads the finished workout stats
+      if (next != null && next['status'] == 'success') {
+        context.read<WorkoutProvider>().setWorkout(next['workout']);
+      } else {
+        context.read<WorkoutProvider>().clearWorkout();
+      }
+
       Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const WorkoutCompleteScreen()),
       );
-
-      // Delay next workout load until after complete screen has built
-      Future.delayed(const Duration(milliseconds: 100), () {
-        if (!mounted) return;
-        if (next != null && next['status'] == 'success') {
-          context.read<WorkoutProvider>().setWorkout(next['workout']);
-        } else {
-          context.read<WorkoutProvider>().clearWorkout();
-        }
-      });
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -237,30 +240,26 @@ class _WorkoutPageState extends State<WorkoutPage> {
           title: const Text("Workout"),
           centerTitle: true,
         ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.fitness_center,
-                    size: 64,
-                    color: Colors.blue,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'No workout generated yet',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+        // ── UI: match green background from WelcomePage ──
+        body: Container(
+          color: Theme.of(context).colorScheme.primaryContainer,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.fitness_center,
+                      size: 64,
+                      color: Colors.blue,
+                    ),
                   ),
                   const SizedBox(height: 24),
                   const Text(
@@ -337,60 +336,19 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Widget _buildStartView(ActiveWorkout active) {
     final exercises = active.exercises;
     final meta = active.workoutMeta;
-    final isInProgress = active.status == WorkoutStatus.inProgress;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.green.withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.fitness_center,
-              size: 60,
-              color: Colors.green,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            meta['workout_type']?.toString().toUpperCase() ?? "WORKOUT",
-            style: const TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _InfoChip(
-                icon: Icons.timer,
-                label: '${meta['duration']} min',
-              ),
-              const SizedBox(width: 12),
-              _InfoChip(
-                icon: Icons.format_list_numbered,
-                label: '${exercises.length} Exercises',
-              ),
-            ],
-          ),
-          const SizedBox(height: 32),
+    // ── UI: wrap in green background to match WelcomePage ──
+    return Container(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 20),
 
-          // Exercise list card
-          Card(
-            elevation: 0,
-            color: Colors.grey[50],
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+            // ── UI: centered workout type header (unchanged structure) ──
+            Center(
               child: Column(
                 children: [
                   Container(
@@ -421,152 +379,67 @@ class _WorkoutPageState extends State<WorkoutPage> {
                         icon: Icons.timer,
                         label: '${meta['duration']} min',
                       ),
-                      TextButton.icon(
-                        onPressed: () => _openExercisePicker(),
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Add'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.blue,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                        ),
+                      const SizedBox(width: 12),
+                      _InfoChip(
+                        icon: Icons.format_list_numbered,
+                        label: '${exercises.length} Exercises',
                       ),
                     ],
                   ),
-                  const Divider(),
-
-                  // ── Exercise list ────────────────────────────────────────
-                  if (exercises.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Column(
-                          children: [
-                            Icon(Icons.add_circle_outline,
-                                size: 40, color: Colors.grey[400]),
-                            const SizedBox(height: 8),
-                            Text(
-                              'No exercises — tap Add to get started.',
-                              style: TextStyle(color: Colors.grey[600]),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: exercises.length,
-                      itemBuilder: (context, index) {
-                        final exercise = exercises[index];
-                        final thumb =
-                            (exercise.data['thumbnail_url'] ??
-                                    exercise.data['thumbnailUrl'] ??
-                                    exercise.data['thumbnail'] ??
-                                    '')
-                                .toString()
-                                .trim();
-
-                        return _EditableExerciseRow(
-                          index: index,
-                          exercise: exercise,
-                          thumbnailUrl: thumb.isEmpty ? null : thumb,
-                          onSwap: () =>
-                              _openExercisePicker(swapIndex: index),
-                          onDelete: () =>
-                              _deleteExercise(index, exercise.name),
-                          onTap: () {
-                            final provider = context.read<WorkoutProvider>();
-                            if (provider.activeWorkout?.status != WorkoutStatus.inProgress) {
-                              provider.startWorkout();
-                            }
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ExerciseDetailScreen(
-                                  exerciseIndex: index,
-                                  onFinish: _completeAndFinishWorkout,
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 24),
+            const SizedBox(height: 32),
 
-          // ── Start / Resume button ─────────────────────────────────────
-          SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: isInProgress
-                ? ElevatedButton.icon(
-                    onPressed: exercises.isEmpty ? null : () {
-                    final provider = context.read<WorkoutProvider>();
-                    final resumeIndex = provider.exercises
-                        .indexWhere((ex) => !ex.isFullyLogged);
-                    final targetIndex = resumeIndex == -1
-                        ? provider.exercises.length - 1
-                        : resumeIndex;
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ExerciseDetailScreen(
-                          exerciseIndex: targetIndex,
-                          onFinish: _completeAndFinishWorkout,
-    ),
-  ),
-);
-                    },
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text(
-                      'RESUME WORKOUT',
-                      style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          const Color.fromARGB(255, 52, 151, 61),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+            // ── UI: section header sits directly on green background,
+            //        matching "Recent Activity" header style on WelcomePage ──
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Exercises (${exercises.length})',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
-                    ),
-                  )
-                : ElevatedButton.icon(
-                    onPressed: exercises.isEmpty ? null : _startWorkout,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text(
-                      'START WORKOUT',
-                      style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          const Color.fromARGB(255, 52, 151, 61),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _openExercisePicker(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.blue,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
                     ),
                   ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              OutlinedButton(
-                onPressed: _isLoading || isInProgress ? null : _skipWorkout,
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // ── Exercise list ─────────────────────────────────────────────
+            if (exercises.isEmpty)
+              Card(
+                elevation: 0,
+                color: Colors.grey[100],
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        Icon(Icons.add_circle_outline,
+                            size: 40, color: Colors.grey[400]),
+                        const SizedBox(height: 8),
+                        Text(
+                          'No exercises — tap Add to get started.',
+                          style: TextStyle(color: Colors.grey[600]),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               )
@@ -602,15 +475,25 @@ class _WorkoutPageState extends State<WorkoutPage> {
                   );
                 },
               ),
-              const SizedBox(width: 12),
-              TextButton(
-                onPressed: _isLoading ? null : (isInProgress ? _completeAndFinishWorkout : _regenerateWorkout),
-                style: TextButton.styleFrom(
+
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 56,
+              child: ElevatedButton.icon(
+                onPressed: exercises.isEmpty ? null : _startWorkout,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text(
+                  'START WORKOUT',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color.fromARGB(255, 52, 151, 61),
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: Text(isInProgress ? "Complete Workout" : "Regenerate"),
               ),
             ),
             const SizedBox(height: 16),
@@ -693,6 +576,8 @@ class _InfoChip extends StatelessWidget {
 
 // =============================================================================
 // _EditableExerciseRow
+// A single exercise row in the overview list with swap + delete actions.
+// ── UI: each row is now its own rounded card matching WelcomePage card style ──
 // =============================================================================
 class _EditableExerciseRow extends StatelessWidget {
   const _EditableExerciseRow({
@@ -713,49 +598,76 @@ class _EditableExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLogged = exercise.isFullyLogged;
-
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              decoration: isLogged
-                  ? BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      color: const Color.fromARGB(255, 52, 151, 61).withOpacity(0.5),
-                    )
-                  : null,
-              child: ExerciseCard(
-                title: "${index + 1}. ${exercise.name}",
-                thumbnailUrl: thumbnailUrl,
-                onTap: onTap,
-              ),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        elevation: 0,
+        color: Colors.grey[100],
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                // Thumbnail or placeholder
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: thumbnailUrl != null
+                      ? Image.network(
+                          thumbnailUrl!,
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _placeholder(),
+                        )
+                      : _placeholder(),
+                ),
+                const SizedBox(width: 12),
+                // Exercise name
+                Expanded(
+                  child: Text(
+                    '${index + 1}. ${exercise.name}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+                // Chevron
+                Icon(Icons.chevron_right, color: Colors.grey[500]),
+                // Swap button
+                IconButton(
+                  tooltip: 'Swap exercise',
+                  icon: const Icon(Icons.swap_horiz, color: Colors.blueAccent),
+                  onPressed: onSwap,
+                  visualDensity: VisualDensity.compact,
+                ),
+                // Delete button
+                IconButton(
+                  tooltip: 'Remove exercise',
+                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                  onPressed: onDelete,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
             ),
           ),
-          if (isLogged)
-            const Padding(
-              padding: EdgeInsets.only(right: 4),
-              child: Icon(
-                Icons.check_circle,
-                color: Color.fromARGB(255, 52, 151, 61),
-                size: 22,
-              ),
-            ),
-          IconButton(
-            tooltip: 'Swap exercise',
-            icon: const Icon(Icons.swap_horiz, color: Colors.blueAccent),
-            onPressed: onSwap,
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            tooltip: 'Remove exercise',
-            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-            onPressed: onDelete,
-            visualDensity: VisualDensity.compact,
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _placeholder() {
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: Colors.grey[300],
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Icon(Icons.fitness_center, color: Colors.grey[600], size: 28),
     );
@@ -764,6 +676,8 @@ class _EditableExerciseRow extends StatelessWidget {
 
 // =============================================================================
 // _ExercisePickerSheet
+// Bottom sheet that lists all available exercises with a search filter.
+// Calls [onPicked] with the selected exercise map and dismisses itself.
 // =============================================================================
 class _ExercisePickerSheet extends StatefulWidget {
   const _ExercisePickerSheet({required this.exercises, required this.onPicked});
@@ -803,6 +717,7 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // ── Handle ────────────────────────────────────────────────────
               Center(
                 child: Container(
                   width: 40,
@@ -814,11 +729,15 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                 ),
               ),
               const SizedBox(height: 12),
+
+              // ── Title ─────────────────────────────────────────────────────
               const Text(
                 'Pick an exercise',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 10),
+
+              // ── Search field ──────────────────────────────────────────────
               TextField(
                 autofocus: true,
                 decoration: InputDecoration(
@@ -835,6 +754,8 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
                 onChanged: (v) => setState(() => _query = v),
               ),
               const SizedBox(height: 8),
+
+              // ── Results ───────────────────────────────────────────────────
               Expanded(
                 child: _filtered.isEmpty
                     ? const Center(child: Text('No exercises found.'))
