@@ -8,6 +8,7 @@ import 'package:personal_trainer_app/features/shared/widgets/color_card.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_api.dart';
 import 'package:personal_trainer_app/features/workout/services/workout_provider.dart';
 import 'package:personal_trainer_app/features/shared/services/current_user_provider.dart';
+import 'package:personal_trainer_app/features/shared/widgets/color_card.dart';
 import '../home/home_shell.dart';
 
 class WelcomePage extends StatefulWidget {
@@ -28,10 +29,14 @@ class _WelcomePageState extends State<WelcomePage> {
   Map<String, dynamic>? _surveyData;
   bool _loadingSurveyData = true;
 
+  bool _loadingDashboardStats = true;
+  Map<String, dynamic>? _dashboardStats;
+
   @override
   void initState() {
     super.initState();
     _loadSurveyData();
+    _loadDashboardStats();
   }
 
   Future<void> _loadSurveyData() async {
@@ -60,6 +65,34 @@ class _WelcomePageState extends State<WelcomePage> {
       setState(() => _loadingSurveyData = false);
     }
   }
+
+  Future<void> _loadDashboardStats() async {
+  try {
+    final mongoUserId = context.read<CurrentUserProvider>().mongoUserId;
+    if (mongoUserId == null || mongoUserId.isEmpty) {
+      setState(() {
+        _loadingDashboardStats = false;
+        _dashboardStats = null;
+      });
+      return;
+    }
+    final result = await WorkoutApiService.getDashboardStats(
+      userId: mongoUserId,
+    );
+    if (!mounted) return;
+    setState(() {
+      _dashboardStats = result;
+      _loadingDashboardStats = false;
+    });
+  } catch (e) {
+    debugPrint('Failed to load dashboard stats: $e');
+    if (!mounted) return;
+    setState(() {
+      _dashboardStats = null;
+      _loadingDashboardStats = false;
+    });
+  }
+}
 
   // Map<String, dynamic> _buildUserData() {
   //   final String userId = testUserData["user_id"];
@@ -148,6 +181,9 @@ class _WelcomePageState extends State<WelcomePage> {
     final workoutDurationMinutes = _surveyData?['workoutDurationMinutes'] ?? 60;
     final includeCardio = _surveyData?['includeCardio'] ?? false;
     final workoutDaysPerWeek = _surveyData?['workoutDaysPerWeek'] ?? 3;
+    final workoutsCompleted = _dashboardStats?['workouts_completed']?.toString() ?? '--';
+    final totalMinutesWorkedOut = _dashboardStats?['total_minutes_worked_out']?.toString() ?? '--';
+    final currentStreak = _dashboardStats?['current_streak']?.toString() ?? '--';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),

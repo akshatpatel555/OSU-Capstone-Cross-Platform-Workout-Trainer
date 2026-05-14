@@ -96,6 +96,42 @@ class WorkoutProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Append a new set to the exercise, copying the last set's weight/reps.
+  void addSet(int exerciseIndex) {
+    if (_activeWorkout == null) return;
+    final exercises = _activeWorkout!.exercises;
+    if (exerciseIndex < 0 || exerciseIndex >= exercises.length) return;
+    final exercise = exercises[exerciseIndex];
+    final last = exercise.sets.isNotEmpty ? exercise.sets.last : null;
+    final newSets = List<LoggedSet>.from(exercise.sets)
+      ..add(LoggedSet(
+        setNumber: exercise.sets.length + 1,
+        weight: last?.weight,
+        reps: last?.reps,
+      ));
+    exercises[exerciseIndex] = ExerciseState(data: exercise.data, sets: newSets);
+    notifyListeners();
+  }
+
+  /// Remove the set at [setIndex]. No-op if only one set remains.
+  void removeSet(int exerciseIndex, int setIndex) {
+    if (_activeWorkout == null) return;
+    final exercises = _activeWorkout!.exercises;
+    if (exerciseIndex < 0 || exerciseIndex >= exercises.length) return;
+    final exercise = exercises[exerciseIndex];
+    if (exercise.sets.length <= 1) return;
+    if (setIndex < 0 || setIndex >= exercise.sets.length) return;
+    final newSets = List<LoggedSet>.from(exercise.sets)..removeAt(setIndex);
+    final renumbered = newSets.asMap().entries.map((e) => LoggedSet(
+      setNumber: e.key + 1,
+      weight: e.value.weight,
+      reps: e.value.reps,
+      isCompleted: e.value.isCompleted,
+    )).toList();
+    exercises[exerciseIndex] = ExerciseState(data: exercise.data, sets: renumbered);
+    notifyListeners();
+  }
+
   /// Toggle a set's completed checkmark.
   void toggleSetComplete(int exerciseIndex, int setIndex) {
     if (_activeWorkout == null) return;

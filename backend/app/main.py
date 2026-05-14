@@ -426,6 +426,51 @@ async def get_exercise(exercise_id: str = Path(...)):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching exercise: {e}"
         )
+    
+# =============================================================================
+# Prescribe Exercise Route
+# =============================================================================
+# Returns a single exercise enriched with personalized sets, reps, and
+# recommended weight for the given user based on their goals and history.
+# Used by the exercise picker so added/swapped exercises get pre-populated.
+# =============================================================================
+@app.get("/exercises/{exercise_id}/prescribe")
+async def prescribe_exercise(exercise_id: str, user_id: str):
+    try:
+        from .generator.exercise import Exercise
+        from .generator.database import db as gen_db
+
+        # The /exercises endpoint returns MongoDB _id as "exercise_id",
+        # but the Exercise class expects the stable exercise_id field.
+        # Resolve via async lookup before handing off to the sync class.
+        real_exercise_id = exercise_id
+        try:
+            doc = await db.exercises.find_one(
+                {"_id": ObjectId(exercise_id)}, {"exercise_id": 1}
+            )
+            if doc and doc.get("exercise_id"):
+                real_exercise_id = doc["exercise_id"]
+        except Exception:
+            pass  # Not a valid ObjectId — use as-is
+
+        # Reuse the generator's DB interface — handles goal mapping, plan
+        # lookup, etc. exactly the same way full workout generation does.
+        user_data = gen_db.get_user(user_id)
+        goals = user_data.goals if user_data else "general fitness"
+
+        exercise = Exercise(
+            exercise_id=real_exercise_id,
+            user_id=user_id,
+            user_goals=goals,
+        )
+
+        return {"status": "success", "exercise": exercise.to_dict()}
+
+    except Exception as e:
+        print(f"[PRESCRIBE ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Error prescribing exercise: {e}",
+        )
 
 
 # =============================================================================
@@ -628,6 +673,80 @@ async def get_exercises(muscle_group: Optional[str] = None):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error fetching exercises: {e}",
         )
+
+
+# ----------------------------------------------------
+# Workout dashboard stats
+# ----------------------------------------------------
+@app.get("/workout/dashboard-stats/{user_id}")
+async def get_workout_dashboard_stats(user_id: str = Path(...)):
+    """
+    Returns dashboard stats for a user.
+    Stats included:
+    - workouts_completed
+    - total_minutes_worked_out
+    - current_streak
+    Current streak is calculated using unique workout dates.
+    Multiple workouts on the same day count as one streak day.
+    """
+    try:
+        user_object_id = _to_object_id(user_id)
+        sessions_name = os.getenv(
+            "MONGODB_USER_WORKOUTS_COLLECTION",
+            "user_workout_sessions",
+        )
+        sessions = db[sessions_name]
+        session_docs = await sessions.find(
+            {"user_id": user_object_id},
+            {
+                "date": 1,
+                "completed_at": 1,
+                "duration_minutes": 1,
+            },
+        ).to_list(length=None)
+        workouts_completed = len(session_docs)
+        total_minutes_worked_out = 0
+        completed_dates = set()
+        for session in session_docs:
+            duration = session.get("duration_minutes") or 0
+            try:
+                total_minutes_worked_out += int(duration)
+            except (TypeError, ValueError):
+                pass
+            # Prefer schema-safe field: date
+            workout_date = session.get("date")
+            # Fallback for older documents if they used completed_at
+            if workout_date is None:
+                workout_date = session.get("completed_at")
+            if workout_date:
+                completed_dates.add(workout_date.date())
+        # Calculate current streak
+        current_streak = 0
+        if completed_dates:
+            today = datetime.now(timezone.utc).date()
+            # If user worked out today, streak starts today.
+            # Otherwise, start from their most recent workout date.
+            streak_day = today if today in completed_dates else max(completed_dates)
+            while streak_day in completed_dates:
+                current_streak += 1
+                streak_day = streak_day.fromordinal(streak_day.toordinal() - 1)
+        return {
+            "status": "success",
+            "dashboard_stats": {
+                "workouts_completed": workouts_completed,
+                "total_minutes_worked_out": total_minutes_worked_out,
+                "current_streak": current_streak,
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[DASHBOARD STATS ERROR] {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error fetching dashboard stats: {e}",
+        )
+
 
 # ----------------------------------------------------
 # Workout analytics
