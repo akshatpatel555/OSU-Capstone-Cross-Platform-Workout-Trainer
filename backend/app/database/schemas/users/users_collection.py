@@ -71,6 +71,10 @@ async def create_user(user: UserCreate) -> UserInDB:
     current_time = now_utc()
     user_document["created_at"] = current_time
     user_document["updated_at"] = current_time
+    # added in for tests
+    user_document["latest_survey_id"] = None
+    user_document["active_plan_id"] = None
+    user_document["last_login_at"] = None
 
     try:
         insert_result = await users_collection.insert_one(user_document)
