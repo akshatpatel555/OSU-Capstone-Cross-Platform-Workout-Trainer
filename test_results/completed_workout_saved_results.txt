@@ -1,0 +1,29 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.7, pytest-8.3.5, pluggy-1.5.0 -- /Users/jacksonkelley/Documents/GitHub/CS46x-Capstone-Project/backend/venv/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /Users/jacksonkelley/Documents/GitHub/CS46x-Capstone-Project
+plugins: anyio-4.12.1, asyncio-1.2.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 1 item
+
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb PASSED [100%]
+
+=============================== warnings summary ===============================
+tests/backend/completed_workout_saved.py: 14 warnings
+  /Users/jacksonkelley/Documents/GitHub/CS46x-Capstone-Project/backend/venv/lib/python3.13/site-packages/pydantic/_internal/_generate_schema.py:942: PydanticDeprecatedSince20: `__get_validators__` is deprecated and will be removed, use `__get_pydantic_core_schema__` instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+    warnings.warn(
+
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+tests/backend/completed_workout_saved.py::test_completed_workout_session_is_saved_in_mongodb
+  /Users/jacksonkelley/Documents/GitHub/CS46x-Capstone-Project/backend/venv/lib/python3.13/site-packages/pydantic/_internal/_generate_schema.py:319: PydanticDeprecatedSince20: `json_encoders` is deprecated. See https://docs.pydantic.dev/2.12/concepts/serialization/#custom-serializers for alternatives. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 1 passed, 23 warnings in 1.72s ========================
